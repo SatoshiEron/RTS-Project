@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>modcheck</title></head>
+<body style="background:#111;color:#0f0;font:14px monospace">
+<pre id="out"></pre>
+<script type="module">
+const out = document.getElementById('out');
+const mods = [
+  './js/systems/FrontlineSystem.js',
+  './js/core/GameState.js',
+  './js/core/Renderer.js',
+  './js/ui/DebugPanel.js',
+  './js/ui/resizable.js',
+  './js/ui/CityPanel.js',
+  './js/ui/FactionPanel.js',
+  './js/ui/UnitPanel.js',
+];
+for (const m of mods) {
+  try {
+    await import(m);
+    out.textContent += 'OK   ' + m + '\n';
+  } catch (e) {
+    out.textContent += 'FAIL ' + m + '\n  ' + e.message + '\n';
+  }
+}
+out.textContent += 'DONE';
+</script>
+</body>
+</html>

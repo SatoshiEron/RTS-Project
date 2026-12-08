@@ -1,4 +1,5 @@
 import { fmtCompact } from "./format.js";
+import { makeResizable } from "./resizable.js";
 
 export default class UnitPanel {
   constructor(game) {
@@ -22,6 +23,13 @@ export default class UnitPanel {
 
     document.body.appendChild(this.overlay);
     document.body.appendChild(this.panel);
+
+    // ИЗМЕНЕНО: ресайз панели перетаскиванием краёв (размер запоминается).
+    makeResizable(this.panel, {
+      storageKey: "ui-size:unit-panel",
+      minW: 280,
+      minH: 200,
+    });
 
     console.log("🎯 UnitPanel создан");
 

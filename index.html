@@ -1218,6 +1218,8 @@
     import UnitPanel from "./js/ui/UnitPanel.js";
     import VictoryPanel from "./js/ui/VictoryPanel.js";
     import FactionPanel from "./js/ui/FactionPanel.js";
+    import DebugPanel from "./js/ui/DebugPanel.js";
+    import { makeResizable } from "./js/ui/resizable.js";
     import { fmtCompact } from "./js/ui/format.js";
     import GameState from "./js/core/GameState.js";
     import Renderer from "./js/core/Renderer.js";
@@ -1285,6 +1287,7 @@
     let unitPanel = null;
     let victoryPanel = null;
     let factionPanel = null;
+    let debugPanel = null;
     let selectionManager = null;
 
     let animationFrameId = null;
@@ -1334,6 +1337,8 @@
         victoryPanel = new VictoryPanel(game);
         game.victoryPanel = victoryPanel;
         factionPanel = new FactionPanel(game);
+        // ИЗМЕНЕНО: инженерное меню (W+F) — тумблеры слоёв и параметры.
+        debugPanel = new DebugPanel(game, renderer);
 
         input = new InputHandler(canvas, game, renderer, camera, cityPanel, unitPanel);
         renderer.setInputHandler(input);
@@ -1763,6 +1768,26 @@
     const terminalInput = document.getElementById('terminal-input');
     const terminalToggle = document.getElementById('terminal-toggle');
     const terminal = document.getElementById('terminal');
+
+    // ИЗМЕНЕНО: ресайз панелей и HUD-чипов перетаскиванием краёв.
+    // Терминал тянется за правый/нижний край (высота — через maxHeight,
+    // чтобы не ломать сворачивание); чипы золота/ресурсов — масштабом.
+    makeResizable(terminal, {
+      storageKey: 'ui-size:terminal',
+      minW: 300,
+      minH: 120,
+      vProp: 'maxHeight',
+    });
+    makeResizable(document.getElementById('goldDisplay'), {
+      mode: 'scale',
+      edges: ['se'],
+      storageKey: 'ui-size:gold',
+    });
+    makeResizable(document.getElementById('resourcesDisplay'), {
+      mode: 'scale',
+      edges: ['se'],
+      storageKey: 'ui-size:resources',
+    });
 
     const TERMINAL_MAX_LINES = 200;
 

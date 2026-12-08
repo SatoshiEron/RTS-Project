@@ -2,6 +2,7 @@ import Unit from "../entities/Unit.js";
 import { UNIT_TYPES } from "../entities/Unit.js";
 import { fmtCompact } from "./format.js";
 import { BUILDINGS, CITY_LEVEL_NAMES } from "../data/buildings.js";
+import { makeResizable } from "./resizable.js";
 
 export default class CityPanel {
   constructor(game) {
@@ -29,6 +30,13 @@ export default class CityPanel {
 
     document.body.appendChild(this.overlay);
     document.body.appendChild(this.panel);
+
+    // ИЗМЕНЕНО: ресайз панели перетаскиванием краёв (размер запоминается).
+    makeResizable(this.panel, {
+      storageKey: "ui-size:city-panel",
+      minW: 300,
+      minH: 220,
+    });
 
     console.log("🏗️ CityPanel создан");
 

@@ -66,6 +66,12 @@ export default class Renderer {
     this.territoryMaskLand = true;
     this.territoryColors = { player: [50, 150, 255], ai: [255, 80, 80] };
 
+    // ===== ВИДИМОСТЬ СЛОЁВ (инженерное меню, W+F) =====
+    this.showTerritory = true;      // заливка территории фракций
+    this.showMilitaryFront = true;  // военный фронт (FrontlineSystem)
+    this.showPoliticalFront = true; // политическая граница (drawFrontline)
+    this.provinceBorderWidth = 1;   // толщина границ провинций
+
     this.territoryLayer = document.createElement("canvas");
     this.territoryLayer.width = 256;
     this.territoryLayer.height = 256;
@@ -101,6 +107,11 @@ export default class Renderer {
     this.roadAnim = {
       enabled: true,
       minLen: 0.04,
+      // ИЗМЕНЕНО: число огней масштабируется от уровня городов на концах
+      // дороги (levelScale) и общий множитель плотности (density) —
+      // и то и другое крутится из инженерного меню (W+F).
+      levelScale: true,
+      density: 1,
       road: {
         color: [255, 160, 50],
         speed: 0.045,
@@ -200,6 +211,9 @@ export default class Renderer {
   _ownerSignature() {
     let h = 0;
     for (const c of this.game.cities || []) h = (h * 31 + c.owner + 1) | 0;
+    // ИЗМЕНЕНО: владельцы провинций тоже в сигнатуре — захват провинции
+    // должен пересобирать территорию (клип по госгранице).
+    for (const p of this.game.map.provinces || []) h = (h * 31 + (p.owner || 0) + 1) | 0;
     return h;
   }
 
@@ -342,6 +356,9 @@ export default class Renderer {
     const PC = this.territoryColors.player;
     const AC = this.territoryColors.ai;
     const landMask = this.territoryMaskLand ? this._getTerritoryLandMask(TW, TH) : null;
+    // ИЗМЕНЕНО: клип по госгранице — цвет фракции не выходит за пределы
+    // её провинций (маска владельцев: 0 — нейтрал/нет провинции, 1 — игрок, 2 — ИИ).
+    const ownerMask = this.game.computeOwnerMask ? this.game.computeOwnerMask(TW) : null;
     const hatchPeriod = Math.max(2, Math.round(12 * TW / 512));
     const hatchHalf = hatchPeriod / 2;
 
@@ -372,6 +389,12 @@ export default class Renderer {
         const s =
           (sF[a] * (1 - tx) + sF[b] * tx) * (1 - ty) +
           (sF[c] * (1 - tx) + sF[d] * tx) * ty;
+
+        // Клип по госгранице: чужая провинция или нейтрал — без цвета.
+        if (ownerMask) {
+          const po = ownerMask[py * TW + px];
+          if (po === 0 || (po === 1) !== (s > 0)) continue;
+        }
 
         const cw = 1 - sm(Wc * 0.8, Wc * 1.2, Math.abs(s));
 
@@ -461,7 +484,7 @@ export default class Renderer {
     if (!map) return;
 
     // ===== ТЕРРИТОРИЯ (только политический слой) =====
-    if (this.mapMode === 'political') {
+    if (this.mapMode === 'political' && this.showTerritory) {
       this.drawTerritory();
     }
 
@@ -480,7 +503,8 @@ export default class Renderer {
 
     // Фронт — только в политическом слое.
     if (this.mapMode === 'political') {
-      this.drawFrontline();
+      if (this.showPoliticalFront) this.drawFrontline();
+      if (this.showMilitaryFront) this.drawMilitaryFrontline();
     }
 
     this.drawPoints(map.points || []);
@@ -764,8 +788,16 @@ export default class Renderer {
     if (!count) {
       count = Math.round(g.len / (opts.spacing ?? 0.15));
       count = Math.max(opts.min ?? 1, Math.min(opts.max ?? 3, count));
+      // ИЗМЕНЕНО: огни — «караваны» между городами: чем выше уровень
+      // городов на концах дороги, тем больше огней; глухие дороги
+      // между мелкими городами могут опустеть совсем (разгрузка кадра).
+      if (opts.levelScale) {
+        count = Math.round(count * this._roadLevelFactor(road) * (opts.density ?? 1));
+        count = Math.max(0, Math.min((opts.max ?? 3) * 2, count));
+      }
     }
     count = Math.min(count, Math.max(1, Math.floor(g.len / 0.03)));
+    if (count <= 0) return;
 
     const timeSec = opts.timeSec ?? this.animTime * 0.001;
     const dir = (opts.bidirectional && g.seed < 0.5) ? -1 : 1;
@@ -796,6 +828,28 @@ export default class Renderer {
     ctx.restore();
   }
 
+  // Множитель числа огней дороги по уровням городов на её концах:
+  // средний уровень / 3 (уровень 3 → ×1, уровень 1 → ×0.33, 5 → ×1.67).
+  _roadLevelFactor(road) {
+    const pts = road.points;
+    const a = pts[0], b = pts[pts.length - 1];
+    const la = this._cityLevelNear(a.x, a.y);
+    const lb = this._cityLevelNear(b.x, b.y);
+    return (la + lb) / 6;
+  }
+
+  // Уровень ближайшего к точке города (в радиусе привязки 0.035),
+  // если города рядом нет — считаем дорогу «глухой» (уровень 1).
+  _cityLevelNear(x, y) {
+    let level = 1, bd2 = 0.035 * 0.035;
+    for (const c of this.game.cities || []) {
+      const dx = c.x - x, dy = c.y - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bd2) { bd2 = d2; level = c.level || 1; }
+    }
+    return level;
+  }
+
   _drawRoadsTravellersPass(roads, kind) {
     const cfg = this.roadAnim;
     if (!cfg || !cfg.enabled) return;
@@ -807,7 +861,9 @@ export default class Renderer {
       view: this._getViewWorldRect(),
       scale: Math.min(1.6, Math.max(0.75, Math.sqrt(this.camera.zoom))),
       timeSec: this.animTime * 0.001,
-      minLen: cfg.minLen
+      minLen: cfg.minLen,
+      levelScale: cfg.levelScale,
+      density: cfg.density
     });
 
     for (const road of roads) this.drawRoadTravellers(road, preset.color, opts);
@@ -1006,7 +1062,7 @@ export default class Renderer {
       }
 
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = this.provinceBorderWidth;
 
       // ИЗМЕНЕНО: в физическом режиме с подложкой заливки нет.
       if (fillColor) {
@@ -2178,6 +2234,60 @@ getUnitTypeKey(unit) {
         }
       }
     }
+  }
+
+  // ============================================================
+  // ВОЕННЫЙ ФРОНТ (FrontlineSystem) — контур D=0 по полю влияния.
+  // Отдельный метод, политическая граница drawFrontline не тронута.
+  // ============================================================
+  drawMilitaryFrontline() {
+    const fl = this.game.frontline;
+    if (!fl || !fl.contours || fl.contours.length === 0) return;
+
+    const ctx = this.ctx;
+
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    for (const line of fl.contours) {
+      if (line.length < 2) continue;
+
+      // Основная линия — тонкая, цвет смеси фракций (красно-оранжевая).
+      ctx.beginPath();
+      const p0 = this.worldToScreen(line[0].x, line[0].y);
+      ctx.moveTo(p0.x, p0.y);
+      for (let i = 1; i < line.length; i++) {
+        const p = this.worldToScreen(line[i].x, line[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = "rgba(255, 96, 64, 0.9)";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "rgba(255, 96, 64, 0.8)";
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+
+      // Горячие участки (рядом fighting-юниты) — ярче и толще поверх.
+      let drawing = false;
+      ctx.beginPath();
+      for (let i = 0; i < line.length; i++) {
+        const hot = line[i].hot || (i > 0 && line[i - 1].hot);
+        const p = this.worldToScreen(line[i].x, line[i].y);
+        if (hot) {
+          if (!drawing) { ctx.moveTo(p.x, p.y); drawing = true; }
+          else ctx.lineTo(p.x, p.y);
+        } else {
+          drawing = false;
+        }
+      }
+      ctx.strokeStyle = "#ffee66";
+      ctx.lineWidth = 3.5;
+      ctx.shadowColor = "#ffcc33";
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   getSharedEdge(prov1, prov2) {

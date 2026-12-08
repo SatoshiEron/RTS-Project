@@ -1,6 +1,7 @@
 import { UNIT_TYPES } from "../entities/Unit.js";
 import { BALANCE } from "../core/GameState.js";
 import { fmtCompact } from "./format.js";
+import { makeResizable } from "./resizable.js";
 
 export default class FactionPanel {
   constructor(game) {
@@ -51,6 +52,13 @@ export default class FactionPanel {
 
     document.body.appendChild(this.overlay);
     document.body.appendChild(this.panel);
+
+    // ИЗМЕНЕНО: ресайз панели перетаскиванием краёв (размер запоминается).
+    makeResizable(this.panel, {
+      storageKey: "ui-size:faction-panel",
+      minW: 380,
+      minH: 300,
+    });
   }
 
   _bind() {

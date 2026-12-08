@@ -3,6 +3,7 @@ import City from "../entities/City.js";
 import CombatSystem from "../systems/CombatSystem.js";
 import AISystem from "../systems/ai/AISystem.js";
 import DiplomacySystem from "../systems/DiplomacySystem.js";
+import FrontlineSystem from "../systems/FrontlineSystem.js";
 import {
   BUILDINGS,
   getBuildingEffectsSum,
@@ -136,6 +137,8 @@ export default class GameState {
     // ===== СИСТЕМЫ =====
     this.combat = new CombatSystem(this);
     this.ai = new AISystem(this);
+    // ИЗМЕНЕНО: военный фронт (визуальная система, фазы 1–2 дизайна).
+    this.frontline = new FrontlineSystem(this);
 
     // ===== ЗАДАЧИ ИИ =====
     this.aiTasks = [];
@@ -2160,6 +2163,9 @@ export default class GameState {
     this.clearCompletedTasks();
     this.cleanupDeadUnits();
 
+    // ИЗМЕНЕНО: пересчёт поля фронта (внутри throttle 3–4 раза/сек).
+    this.frontline.update();
+
     if (this.selectedUnit && !this.selectedUnit.isAlive()) {
       this.selectedUnit = null;
       console.log("💀 Выбранный юнит погиб, выделение сброшено");
@@ -2321,6 +2327,46 @@ export default class GameState {
     }
 
     return undefined;
+  }
+
+  // ИЗМЕНЕНО: маска владельцев провинций на сетке res×res для визуальных
+  // систем (клип территории в Renderer, мирный фронт в FrontlineSystem).
+  // Значения: 0 — нет провинции/нейтрал, 1 — игрок, 2 — ИИ.
+  // Порядок обхода — как в getProvinceAt (поздние провинции важнее).
+  computeOwnerMask(res) {
+    const mask = new Uint8Array(res * res);
+
+    const boxes = [];
+    for (const p of this.map.provinces || []) {
+      if (!p.vertices || p.vertices.length < 3) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const v of p.vertices) {
+        if (v.x < x0) x0 = v.x;
+        if (v.y < y0) y0 = v.y;
+        if (v.x > x1) x1 = v.x;
+        if (v.y > y1) y1 = v.y;
+      }
+      boxes.push({ p, x0, y0, x1, y1 });
+    }
+    boxes.reverse();
+
+    for (let gy = 0; gy < res; gy++) {
+      const y = (gy + 0.5) / res;
+      for (let gx = 0; gx < res; gx++) {
+        const x = (gx + 0.5) / res;
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) continue;
+          if (pointInPolygon({ x, y }, b.p.vertices)) {
+            mask[gy * res + gx] =
+              b.p.owner === this.playerId ? 1 : b.p.owner === this.aiId ? 2 : 0;
+            break;
+          }
+        }
+      }
+    }
+
+    return mask;
   }
 }
 

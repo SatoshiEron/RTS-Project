@@ -877,3 +877,157 @@ canvas:active {
 .city-panel {
   max-width: 480px;
 }
+/* ===== ИНЖЕНЕРНОЕ МЕНЮ (W+F) ===== */
+.debug-panel {
+  position: fixed;
+  top: 70px;
+  left: 10px;
+  width: 280px;
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  background: rgba(8, 10, 16, 0.95);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  color: #cfd8ea;
+  font-family: 'Segoe UI', sans-serif;
+  font-size: 12px;
+  z-index: 1500;
+  display: none;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7);
+}
+
+.debug-panel.visible {
+  display: block;
+}
+
+.debug-panel-header {
+  padding: 10px 14px;
+  font-weight: 700;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.debug-panel-hint {
+  opacity: 0.45;
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.debug-panel-section {
+  padding: 10px 14px 4px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.5;
+}
+
+.debug-panel-row {
+  padding: 4px 14px;
+}
+
+.debug-panel-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.debug-panel-check input {
+  accent-color: #4a9eff;
+}
+
+.debug-panel-slider-top {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 2px;
+}
+
+.debug-panel-slider-value {
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-panel-slider input[type="range"] {
+  width: 100%;
+  accent-color: #4a9eff;
+}
+
+.debug-panel-btn {
+  margin: 4px 14px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.debug-panel-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.debug-panel-metrics {
+  padding: 8px 14px 12px;
+  opacity: 0.7;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+}
+
+/* ===== РЕСАЙЗ ПАНЕЛЕЙ (перетаскивание краёв) ===== */
+.rs-resizable {
+  /* ручки позиционируются от панели */
+}
+
+.rs-handle {
+  position: absolute;
+  z-index: 60;
+  touch-action: none;
+}
+
+.rs-e {
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.rs-s {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.rs-se {
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.28) 55%);
+  border-bottom-right-radius: inherit;
+}
+
+/* компактная ручка для мелких HUD-чипов (режим scale) */
+.rs-scale .rs-se {
+  width: 10px;
+  height: 10px;
+  background: linear-gradient(135deg, transparent 55%, rgba(255, 255, 255, 0.35) 55%);
+}
+
+.rs-handle:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.rs-dragging {
+  transition: none !important;
+  user-select: none !important;
+}
