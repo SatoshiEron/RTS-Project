@@ -3627,8 +3627,8 @@ function redraw() {
 
   // ===== ТОЧКИ =====
   for (const p of points) {
-    // ИЗМЕНЕНО: isVertex — только при zoom > 2 или showVertices.
-    if (p.isVertex && !showVertices && zoom <= 2) continue;
+    // Геометрические вершины скрываются независимо от масштаба; города не затрагиваются.
+    if (p.isVertex && !showVertices) continue;
 
     const s = worldToScreen(p.x, p.y);
     ctx.save();
