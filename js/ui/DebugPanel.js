@@ -41,6 +41,7 @@ export default class DebugPanel {
     const r = this.renderer;
     this.panel.appendChild(this._check("Территория фракций", () => r.showTerritory, (v) => (r.showTerritory = v)));
     this.panel.appendChild(this._check("Геометрические точки провинций", () => r.showGeometryPoints, (v) => (r.showGeometryPoints = v)));
+    this.panel.appendChild(this._check("Точки дорог и ЖД", () => r.showRoadRailPoints, (v) => (r.showRoadRailPoints = v)));
     this.panel.appendChild(this._check("Военный фронт", () => r.showMilitaryFront, (v) => (r.showMilitaryFront = v)));
     this.panel.appendChild(this._check("Политическая граница", () => r.showPoliticalFront, (v) => (r.showPoliticalFront = v)));
     this.panel.appendChild(this._check("Огни на дорогах", () => r.roadAnim.enabled, (v) => (r.roadAnim.enabled = v)));
