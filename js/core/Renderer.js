@@ -69,6 +69,7 @@ export default class Renderer {
     // ===== ВИДИМОСТЬ СЛОЁВ (инженерное меню, W+F) =====
     this.showTerritory = true;      // заливка территории фракций
     this.showGeometryPoints = false; // геометрические вершины провинций
+    this.showRoadRailPoints = false; // управляющие точки дорог и железных дорог
     this.showMilitaryFront = true;  // военный фронт (FrontlineSystem)
     this.showPoliticalFront = true; // политическая граница (drawFrontline)
     this.provinceBorderWidth = 1;   // толщина границ провинций
@@ -1094,9 +1095,22 @@ export default class Renderer {
     // ИЗМЕНЕНО: служебные точки (не isCity) — только при zoom > 1.5.
     const showHelpers = zoom > 1.5;
 
+    // Собираем координаты узлов только дорог и ЖД; реки и игровые объекты не затрагиваем.
+    const roadRailPointKeys = new Set();
+    if (!this.showRoadRailPoints) {
+      for (const line of this.game.map?.roads || []) {
+        if (line.type !== "road" && line.type !== "rail") continue;
+        for (const point of line.points || []) {
+          roadRailPointKeys.add(`${point.x},${point.y}`);
+        }
+      }
+    }
+
     for (const p of points) {
       // Геометрические вершины — отдельный слой; города и прочие маркеры не скрываем.
       if (p.isVertex && !p.isCity && !this.showGeometryPoints) continue;
+      if (!p.isCity && !p.isVertex && !this.showRoadRailPoints &&
+          roadRailPointKeys.has(`${p.x},${p.y}`)) continue;
       if (!p.isCity && !showHelpers) continue;
 
       const s = this.worldToScreen(p.x, p.y);
