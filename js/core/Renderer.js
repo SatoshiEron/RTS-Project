@@ -68,6 +68,7 @@ export default class Renderer {
 
     // ===== ВИДИМОСТЬ СЛОЁВ (инженерное меню, W+F) =====
     this.showTerritory = true;      // заливка территории фракций
+    this.showGeometryPoints = false; // геометрические вершины провинций
     this.showMilitaryFront = true;  // военный фронт (FrontlineSystem)
     this.showPoliticalFront = true; // политическая граница (drawFrontline)
     this.provinceBorderWidth = 1;   // толщина границ провинций
@@ -1094,6 +1095,8 @@ export default class Renderer {
     const showHelpers = zoom > 1.5;
 
     for (const p of points) {
+      // Геометрические вершины — отдельный слой; города и прочие маркеры не скрываем.
+      if (p.isVertex && !p.isCity && !this.showGeometryPoints) continue;
       if (!p.isCity && !showHelpers) continue;
 
       const s = this.worldToScreen(p.x, p.y);
