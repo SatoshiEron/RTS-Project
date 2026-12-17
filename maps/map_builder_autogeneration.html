@@ -304,6 +304,7 @@
       нарисованных полигонов суши; берег повторяет исходный контур, реки не пересекаются.
       Пустой seed — случайный (подставится в поле).</div>
     <button id="toggleVerticesBtn" style="color:#88ccff;">👁️ Показать вершины (V)</button>
+    <button id="toggleRoadRailPointsBtn" style="color:#ffcc66;">👁️ Показать точки дорог/ЖД</button>
     <button id="fillWaterBtn" style="color:#66bbff;">💧 Залить водой</button>
     <button id="makeWaterBtn" style="color:#66bbff;">🌊 Сделать морем</button>
     <button id="makeLandBtn" style="color:#66dd88;">🟩 Сделать сушей</button>
@@ -597,6 +598,7 @@ let lastMouseY = 0;
 
 // ИЗМЕНЕНО: флаг показа вершин провинций.
 let showVertices = false;
+let showRoadRailPoints = false;
 
 // ============================================================
 // ИЗМЕНЕНО: КИСТЬ ВОДЫ — растровая маска + превью.
@@ -3626,9 +3628,18 @@ function redraw() {
   }
 
   // ===== ТОЧКИ =====
+  const roadRailPointIds = new Set();
+  if (!showRoadRailPoints) {
+    for (const line of roads) {
+      if (line.type !== "road" && line.type !== "rail") continue;
+      for (const id of line.pointIds || []) roadRailPointIds.add(id);
+    }
+  }
+
   for (const p of points) {
     // Геометрические вершины скрываются независимо от масштаба; города не затрагиваются.
     if (p.isVertex && !showVertices) continue;
+    if (!p.isCity && !p.isVertex && !showRoadRailPoints && roadRailPointIds.has(p.id)) continue;
 
     const s = worldToScreen(p.x, p.y);
     ctx.save();
@@ -4409,6 +4420,13 @@ document.getElementById("toggleVerticesBtn").addEventListener("click", () => {
   showVertices = !showVertices;
   document.getElementById("toggleVerticesBtn").textContent =
     showVertices ? "👁️ Скрыть вершины (V)" : "👁️ Показать вершины (V)";
+  redraw();
+});
+
+document.getElementById("toggleRoadRailPointsBtn").addEventListener("click", () => {
+  showRoadRailPoints = !showRoadRailPoints;
+  document.getElementById("toggleRoadRailPointsBtn").textContent =
+    showRoadRailPoints ? "👁️ Скрыть точки дорог/ЖД" : "👁️ Показать точки дорог/ЖД";
   redraw();
 });
 
