@@ -35,6 +35,17 @@ export default class AISystem {
 
     this.economy.update();
 
+    // Мирное соглашение должно немедленно отменять старые боевые приказы.
+    // Задачи расширения (нейтральные города/провинции) сохраняются.
+    if (!this.game.isAtWar(this.game.aiId, this.game.playerId)) {
+      for (const unit of this.game.units) {
+        if (unit.owner === this.game.aiId &&
+            (unit.aiState === 'attack' || unit.aiState === 'defend')) {
+          unit.clearTask();
+        }
+      }
+    }
+
     // 2. Оценка угроз
     const threats = this.defense.assessThreats();
 
@@ -102,7 +113,7 @@ export default class AISystem {
     const px = home.x + (Math.random() - 0.5) * AIConfig.PATROL_RADIUS;
     const py = home.y + (Math.random() - 0.5) * AIConfig.PATROL_RADIUS;
 
-    if (this.game.isWalkable(px, py)) {
+    if (this.game.isWalkable(px, py, unit)) {
       unit.setTarget(px, py);
     } else {
       unit.setTarget(home.x, home.y);
