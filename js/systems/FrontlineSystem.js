@@ -77,6 +77,12 @@ export default class FrontlineSystem {
     this._rawA = new Float32Array(size);
     this._sP = new Float32Array(size);
     this._sA = new Float32Array(size);
+    // Отдельное поле фактического контроля: только влияние армий,
+    // без городских якорей и мирных государственных границ.
+    this.controlP = new Float32Array(size);
+    this.controlA = new Float32Array(size);
+    this._unitRawP = new Float32Array(size);
+    this._unitRawA = new Float32Array(size);
     this._primed = false;
 
     // Кэш поля городов-якорей: города статичны, пересчёт только при
@@ -158,6 +164,8 @@ export default class FrontlineSystem {
     }
     this._rawP.set(this._cityP);
     this._rawA.set(this._cityA);
+    this._unitRawP.fill(0);
+    this._unitRawA.fill(0);
     sources += g.cities.length;
 
     // --- Мир ↔ война: в мирное время фронт совпадает с госграницей ---
@@ -188,6 +196,10 @@ export default class FrontlineSystem {
       const W = (this.cfg.baseW[u.type] ?? 1.0) * strength;
 
       this._addSource(isP ? this._rawP : this._rawA, u.x, u.y, W, this.cfg.unitR);
+      // Контроль формируется только армиями. Участвующий в бою юнит
+      // получает небольшой бонус давления, потери личного состава уже учтены в strength.
+      const combatW = W * (u.state === 'fighting' ? 1.2 : 1);
+      this._addSource(isP ? this._unitRawP : this._unitRawA, u.x, u.y, combatW, this.cfg.unitR);
       sources++;
     }
 
@@ -195,13 +207,19 @@ export default class FrontlineSystem {
     if (!this._primed) {
       this._sP.set(this._rawP);
       this._sA.set(this._rawA);
+      this.controlP.set(this._unitRawP);
+      this.controlA.set(this._unitRawA);
       this._primed = true;
     } else {
       const L = this.cfg.lerp;
       const sP = this._sP, sA = this._sA, rP = this._rawP, rA = this._rawA;
+      const cp = this.controlP, ca = this.controlA;
+      const urp = this._unitRawP, ura = this._unitRawA;
       for (let i = 0; i < sP.length; i++) {
         sP[i] += (rP[i] - sP[i]) * L;
         sA[i] += (rA[i] - sA[i]) * L;
+        cp[i] += (urp[i] - cp[i]) * L;
+        ca[i] += (ura[i] - ca[i]) * L;
       }
     }
 
