@@ -145,6 +145,8 @@ export default class FrontlineSystem {
   _recalc() {
     const t0 = performance.now();
     const g = this.game;
+    const provinces = g.map.provinces || [];
+    this._ensureProvinceMask(provinces);
 
     let sources = 0;
 
@@ -195,11 +197,17 @@ export default class FrontlineSystem {
       const strength = u.maxMen > 0 ? Math.max(0.15, u.men / u.maxMen) : 1;
       const W = (this.cfg.baseW[u.type] ?? 1.0) * strength;
 
-      this._addSource(isP ? this._rawP : this._rawA, u.x, u.y, W, this.cfg.unitR);
-      // Контроль формируется только армиями. Участвующий в бою юнит
-      // получает небольшой бонус давления, потери личного состава уже учтены в strength.
+      // Контроль строго локален: армия влияет только на провинцию,
+      // в которой физически находится. Радиус масштабируется от размера провинции.
+      const province = g.getProvinceAt(u.x, u.y);
+      if (!province) continue;
+      const provinceIndex = provinces.indexOf(province);
+      if (provinceIndex < 0) continue;
+      const localRadius = this._provinceRadii[provinceIndex] || 0.018;
+
+      this._addSource(isP ? this._rawP : this._rawA, u.x, u.y, W, localRadius, provinceIndex);
       const combatW = W * (u.state === 'fighting' ? 1.2 : 1);
-      this._addSource(isP ? this._unitRawP : this._unitRawA, u.x, u.y, combatW, this.cfg.unitR);
+      this._addSource(isP ? this._unitRawP : this._unitRawA, u.x, u.y, combatW, localRadius, provinceIndex);
       sources++;
     }
 
@@ -236,8 +244,61 @@ export default class FrontlineSystem {
     }
   }
 
-  // Вклад одного источника I(d) = W·exp(-d/R) в окне отсечки.
-  _addSource(field, x, y, W, R) {
+  // Строит локальную маску провинций на той же сетке, что и поле контроля.
+  // Маска кэшируется: геометрия карты статична во время партии.
+  _ensureProvinceMask(provinces) {
+    const key = provinces.map(p => p.vertices).join('|');
+    if (this._provinceMask && this._provinceCacheKey === key) return;
+
+    const N = this.N;
+    const mask = new Uint16Array(N * N);
+    const radii = new Float32Array(provinces.length);
+    const boxes = [];
+
+    for (let i = 0; i < provinces.length; i++) {
+      const vertices = provinces[i].vertices;
+      if (!vertices || vertices.length < 3) continue;
+      let minX = 1, minY = 1, maxX = 0, maxY = 0;
+      for (const v of vertices) {
+        minX = Math.min(minX, v.x); minY = Math.min(minY, v.y);
+        maxX = Math.max(maxX, v.x); maxY = Math.max(maxY, v.y);
+      }
+      const span = Math.max(maxX - minX, maxY - minY);
+      radii[i] = Math.max(0.006, Math.min(0.045, span * 0.18));
+      boxes.push({ index: i, vertices, minX, minY, maxX, maxY });
+    }
+
+    // Поздние полигоны имеют приоритет — как в GameState.getProvinceAt().
+    boxes.reverse();
+    for (let y = 0; y < N; y++) {
+      const wy = (y + 0.5) / N;
+      for (let x = 0; x < N; x++) {
+        const wx = (x + 0.5) / N;
+        for (const b of boxes) {
+          if (wx < b.minX || wx > b.maxX || wy < b.minY || wy > b.maxY) continue;
+          let inside = false;
+          const v = b.vertices;
+          for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
+            if ((v[i].y > wy) !== (v[j].y > wy) &&
+                wx < (v[j].x - v[i].x) * (wy - v[i].y) / (v[j].y - v[i].y) + v[i].x) {
+              inside = !inside;
+            }
+          }
+          if (inside) {
+            mask[y * N + x] = b.index + 1;
+            break;
+          }
+        }
+      }
+    }
+
+    this._provinceMask = mask;
+    this._provinceRadii = radii;
+    this._provinceCacheKey = key;
+  }
+
+  // Вклад источника только внутри его провинции.
+  _addSource(field, x, y, W, R, provinceIndex = -1) {
     const N = this.N;
     const cut = this.cfg.cutoffK * R;
 
@@ -266,8 +327,9 @@ export default class FrontlineSystem {
       const xi1 = Math.min(x1, Math.floor(gx + dxMax));
       const row = j * N;
       for (let i = xi0; i <= xi1; i++) {
+        if (provinceIndex >= 0 && this._provinceMask[row + i] !== provinceIndex + 1) continue;
         const dx = i - gx;
-        const f = (dx * dx + dy2) * invGr2; // нормированная d², < 1 по построению
+        const f = (dx * dx + dy2) * invGr2;
         field[row + i] += W * tbl[(f * 255) | 0];
       }
     }
