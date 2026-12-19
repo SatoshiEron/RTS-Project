@@ -489,7 +489,9 @@ export default class Renderer {
           const balance = Math.max(-1, Math.min(1, (p - a) / (total + 1e-5)));
           const mix = (balance + 1) * 0.5;
           const strength = Math.min(1, total / 0.9);
-          const alpha = Math.round((0.10 + strength * 0.32) * 255);
+          // Контроль должен читаться как занятая часть провинции,
+          // а не как едва заметное свечение вокруг отдельного юнита.
+          const alpha = Math.round((0.24 + strength * 0.52) * 255);
           const o = pixel * 4;
           data[o] = ai[0] + (player[0] - ai[0]) * mix;
           data[o + 1] = ai[1] + (player[1] - ai[1]) * mix;
