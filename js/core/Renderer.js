@@ -241,7 +241,18 @@ export default class Renderer {
     for (let py = 0; py < TH; py++) {
       const wy = (py + 0.5) / TH;
       for (let px = 0; px < TW; px++) {
-        mask[py * TW + px] = g.isWalkable((px + 0.5) / TW, wy) ? 1 : 0;
+        const wx = (px + 0.5) / TW;
+        // Физическая маска суши: только grid/тип провинции.
+        // isWalkable здесь использовать нельзя — он зависит от войны
+        // и владельца, то есть маскирует не физическую географию.
+        if (g.grid && g.grid.length && g.gridWidth > 0 && g.gridHeight > 0) {
+          const gx = Math.min(g.gridWidth - 1, Math.floor(wx * g.gridWidth));
+          const gy = Math.min(g.gridHeight - 1, Math.floor(wy * g.gridHeight));
+          mask[py * TW + px] = g.grid[gy * g.gridWidth + gx] === 1 ? 1 : 0;
+        } else {
+          const province = g.getProvinceAt ? g.getProvinceAt(wx, wy) : null;
+          mask[py * TW + px] = !province || province.type !== "water" ? 1 : 0;
+        }
       }
     }
 
