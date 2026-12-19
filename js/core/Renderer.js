@@ -73,6 +73,7 @@ export default class Renderer {
     this.showMilitaryFront = true;  // военный фронт (FrontlineSystem)
     this.showPoliticalFront = true; // политическая граница (drawFrontline)
     this.provinceBorderWidth = 1;   // толщина границ провинций
+    this.militaryFrontWidth = 2.5;   // базовая толщина военной линии фронта
 
     this.territoryLayer = document.createElement("canvas");
     this.territoryLayer.width = 256;
@@ -485,11 +486,8 @@ export default class Renderer {
 
     if (!map) return;
 
-    // ===== ТЕРРИТОРИЯ (только политический слой) =====
-    if (this.mapMode === 'political' && this.showTerritory) {
-      this.drawTerritory();
-    }
-
+    // Политическая принадлежность рисуется непосредственно по полигонам провинций.
+    // Старый distance-field слой (города + штриховка) больше не накладывается.
     this.drawProvinces(map.provinces || []);
 
     const roads = (map.roads || []).filter(
@@ -503,11 +501,9 @@ export default class Renderer {
     this.drawRoads(roads, "#666666", 2, null, "road");
     this.drawRoads(rails, "#ffcc00", 3, [6, 4], "rail");
 
-    // Фронт — только в политическом слое.
-    if (this.mapMode === 'political') {
-      if (this.showPoliticalFront) this.drawFrontline();
-      if (this.showMilitaryFront) this.drawMilitaryFrontline();
-    }
+    // Границы и фронт независимы от режима подложки карты.
+    if (this.showPoliticalFront) this.drawFrontline();
+    if (this.showMilitaryFront) this.drawMilitaryFrontline();
 
     this.drawPoints(map.points || []);
 
@@ -1051,12 +1047,12 @@ export default class Renderer {
           fillColor = "rgba(118, 128, 92, 0.35)";
           strokeColor = "rgba(170, 175, 150, 0.35)";
         }
-      } else if (prov.owner === 1) {
-        fillColor = "rgba(50, 150, 255, 0.15)";
-        strokeColor = atWar ? "rgba(255, 80, 80, 0.7)" : "rgba(50, 255, 150, 0.5)";
-      } else if (prov.owner === 2) {
-        fillColor = "rgba(255, 80, 80, 0.15)";
-        strokeColor = atWar ? "rgba(255, 80, 80, 0.7)" : "rgba(50, 255, 150, 0.5)";
+      } else if (prov.owner === this.game.playerId) {
+        fillColor = this.showTerritory ? "rgba(50, 150, 255, 0.22)" : null;
+        strokeColor = "rgba(205, 220, 235, 0.28)";
+      } else if (prov.owner === this.game.aiId) {
+        fillColor = this.showTerritory ? "rgba(255, 80, 80, 0.22)" : null;
+        strokeColor = "rgba(205, 220, 235, 0.28)";
       } else {
         const hue = (prov.id * 137.508) % 360;
         fillColor = `hsla(${hue}, 70%, 50%, 0.08)`;
@@ -2279,7 +2275,7 @@ getUnitTypeKey(unit) {
         ctx.lineTo(p.x, p.y);
       }
       ctx.strokeStyle = "rgba(255, 96, 64, 0.9)";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = this.militaryFrontWidth;
       ctx.shadowColor = "rgba(255, 96, 64, 0.8)";
       ctx.shadowBlur = 8;
       ctx.stroke();
@@ -2298,7 +2294,7 @@ getUnitTypeKey(unit) {
         }
       }
       ctx.strokeStyle = "#ffee66";
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = this.militaryFrontWidth * 1.45;
       ctx.shadowColor = "#ffcc33";
       ctx.shadowBlur = 16;
       ctx.stroke();
