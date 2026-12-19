@@ -279,7 +279,9 @@ export default class FrontlineSystem {
   // Строит локальную маску провинций на той же сетке, что и поле контроля.
   // Маска кэшируется: геометрия карты статична во время партии.
   _ensureProvinceMask(provinces) {
-    const key = provinces.map(p => p.vertices).join('|');
+    const key = provinces.map(p =>
+      (p.vertices || []).map(v => v.x + ',' + v.y).join(';')
+    ).join('|');
     if (this._provinceMask && this._provinceCacheKey === key) return;
 
     const N = this.N;
