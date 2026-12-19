@@ -70,10 +70,18 @@ export default class Renderer {
     this.showTerritory = true;      // заливка территории фракций
     this.showGeometryPoints = false; // геометрические вершины провинций
     this.showRoadRailPoints = false; // управляющие точки дорог и железных дорог
-    this.showMilitaryFront = true;  // военный фронт (FrontlineSystem)
+    this.showControl = true;        // фактический контроль армий
+    this.showMilitaryFront = true;  // линия фактического соприкосновения
     this.showPoliticalFront = true; // политическая граница (drawFrontline)
     this.provinceBorderWidth = 1;   // толщина границ провинций
     this.militaryFrontWidth = 2.5;   // базовая толщина военной линии фронта
+
+    this.controlLayer = document.createElement("canvas");
+    this.controlLayer.width = 256;
+    this.controlLayer.height = 256;
+    this.controlCtx = this.controlLayer.getContext("2d");
+    this._controlLayerStamp = -1;
+    this._controlLandMask = null;
 
     this.territoryLayer = document.createElement("canvas");
     this.territoryLayer.width = 256;
@@ -422,6 +430,76 @@ export default class Renderer {
     console.log(`🗺️ Территория пересобрана за ${(performance.now() - t0).toFixed(0)}мс`);
   }
 
+  drawControlLayer() {
+    const field = this.game.frontline;
+    if (!field || !field.controlP || !field.controlA) return;
+
+    // Поле обновляется вместе с FrontlineSystem (3–4 раза в секунду).
+    // Между тиками используем готовый растр.
+    if (this._controlLayerStamp !== field._lastRecalc) {
+      const t0 = performance.now();
+      const W = this.controlLayer.width;
+      const H = this.controlLayer.height;
+      const N = field.N;
+      const P = field.controlP;
+      const A = field.controlA;
+      const img = this.controlCtx.createImageData(W, H);
+      const data = img.data;
+      const land = this._getTerritoryLandMask(W, H);
+      const player = this.territoryColors.player;
+      const ai = this.territoryColors.ai;
+
+      for (let y = 0; y < H; y++) {
+        const fy = (y + 0.5) / H * (N - 1);
+        const y0 = Math.floor(fy);
+        const y1 = Math.min(N - 1, y0 + 1);
+        const ty = fy - y0;
+        for (let x = 0; x < W; x++) {
+          const pixel = y * W + x;
+          if (!land[pixel]) continue;
+
+          const fx = (x + 0.5) / W * (N - 1);
+          const x0 = Math.floor(fx);
+          const x1 = Math.min(N - 1, x0 + 1);
+          const tx = fx - x0;
+          const i00 = y0 * N + x0;
+          const i10 = y0 * N + x1;
+          const i01 = y1 * N + x0;
+          const i11 = y1 * N + x1;
+          const sample = (arr) =>
+            (arr[i00] * (1 - tx) + arr[i10] * tx) * (1 - ty) +
+            (arr[i01] * (1 - tx) + arr[i11] * tx) * ty;
+
+          const p = sample(P);
+          const a = sample(A);
+          const total = p + a;
+          if (total < 0.08) continue;
+
+          const balance = Math.max(-1, Math.min(1, (p - a) / (total + 1e-5)));
+          const mix = (balance + 1) * 0.5;
+          const strength = Math.min(1, total / 0.9);
+          const alpha = Math.round((0.10 + strength * 0.32) * 255);
+          const o = pixel * 4;
+          data[o] = ai[0] + (player[0] - ai[0]) * mix;
+          data[o + 1] = ai[1] + (player[1] - ai[1]) * mix;
+          data[o + 2] = ai[2] + (player[2] - ai[2]) * mix;
+          data[o + 3] = alpha;
+        }
+      }
+
+      this.controlCtx.putImageData(img, 0, 0);
+      this._controlLayerStamp = field._lastRecalc;
+      this._controlLayerBuildMs = performance.now() - t0;
+    }
+
+    const tl = this.worldToScreen(0, 0);
+    const br = this.worldToScreen(1, 1);
+    this.ctx.save();
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.drawImage(this.controlLayer, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+    this.ctx.restore();
+  }
+
   drawTerritory() {
     if (this.fogMode === 2 || !this.game.cities) return;
 
@@ -489,6 +567,7 @@ export default class Renderer {
     // Политическая принадлежность рисуется непосредственно по полигонам провинций.
     // Старый distance-field слой (города + штриховка) больше не накладывается.
     this.drawProvinces(map.provinces || []);
+    if (this.showControl) this.drawControlLayer();
 
     const roads = (map.roads || []).filter(
       (r) => r.type === "road" || r.type === undefined
