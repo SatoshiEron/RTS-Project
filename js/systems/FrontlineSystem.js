@@ -320,24 +320,19 @@ export default class FrontlineSystem {
   // Контур D=0 по сглаженным полям: Marching Squares → склейка → Chaikin.
   _extractContours() {
     const N = this.N;
-    const P = this._sP, A = this._sA;
+    // Военная линия строится по тому же полю армейского контроля,
+    // которое использует Renderer для цветовой заливки. В мирное время
+    // политическая граница рисуется отдельным слоем Renderer.
+    const P = this.controlP, A = this.controlA;
     const D = this._D, active = this._active;
 
     const presence = this.cfg.presenceThreshold;
     const floor = this.cfg.contestFloor;
 
-    // Смесь «мир/война»: w=0 — чистая госграница провинций,
-    // w=1 — чистое поле армий; переход плавный за счёт _warSmooth.
-    const w = this._warSmooth === null ? 1 : this._warSmooth;
-    const peace = 1 - w;
-    const bp = this._borderP, ba = this._borderA;
-
     for (let i = 0; i < N * N; i++) {
-      const p = w * P[i] + peace * bp[i];
-      const a = w * A[i] + peace * ba[i];
+      const p = P[i];
+      const a = A[i];
       D[i] = p - a;
-      // Линия живёт только там, где присутствуют ОБЕ стороны
-      // (в мирное время — вдоль размытой границы провинций).
       active[i] = Math.max(p, a) > presence && Math.min(p, a) > floor ? 1 : 0;
     }
 
