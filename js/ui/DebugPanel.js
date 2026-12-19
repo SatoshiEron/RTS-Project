@@ -42,7 +42,8 @@ export default class DebugPanel {
     this.panel.appendChild(this._check("Территория фракций", () => r.showTerritory, (v) => (r.showTerritory = v)));
     this.panel.appendChild(this._check("Геометрические точки провинций", () => r.showGeometryPoints, (v) => (r.showGeometryPoints = v)));
     this.panel.appendChild(this._check("Точки дорог и ЖД", () => r.showRoadRailPoints, (v) => (r.showRoadRailPoints = v)));
-    this.panel.appendChild(this._check("Военный фронт", () => r.showMilitaryFront, (v) => (r.showMilitaryFront = v)));
+    this.panel.appendChild(this._check("Контроль территорий", () => r.showControl, (v) => (r.showControl = v)));
+    this.panel.appendChild(this._check("Линия фронта", () => r.showMilitaryFront, (v) => (r.showMilitaryFront = v)));
     this.panel.appendChild(this._check("Политическая граница", () => r.showPoliticalFront, (v) => (r.showPoliticalFront = v)));
     this.panel.appendChild(this._check("Огни на дорогах", () => r.roadAnim.enabled, (v) => (r.roadAnim.enabled = v)));
     this.panel.appendChild(this._check("Огни от уровня города", () => r.roadAnim.levelScale, (v) => (r.roadAnim.levelScale = v)));
@@ -52,6 +53,8 @@ export default class DebugPanel {
     const fl = () => this.game.frontline.cfg;
     this.panel.appendChild(this._slider("Толщина границ провинций", 0.5, 4, 0.1,
       () => r.provinceBorderWidth, (v) => (r.provinceBorderWidth = v)));
+    this.panel.appendChild(this._slider("Толщина военного фронта", 1, 8, 0.25,
+      () => r.militaryFrontWidth, (v) => (r.militaryFrontWidth = v)));
     this.panel.appendChild(this._slider("Плотность огней", 0, 2, 0.05,
       () => r.roadAnim.density, (v) => (r.roadAnim.density = v)));
     this.panel.appendChild(this._slider("Фронт: инерция", 0.05, 0.8, 0.01,
@@ -65,14 +68,6 @@ export default class DebugPanel {
 
     // --- Действия и метрики ---
     this.panel.appendChild(this._section("Диагностика"));
-    const rebuildBtn = document.createElement("button");
-    rebuildBtn.className = "debug-panel-btn";
-    rebuildBtn.textContent = "Пересобрать территорию";
-    rebuildBtn.addEventListener("click", () => {
-      this.renderer.markTerritoryDirty();
-    });
-    this.panel.appendChild(rebuildBtn);
-
     this.metricsEl = document.createElement("div");
     this.metricsEl.className = "debug-panel-metrics";
     this.panel.appendChild(this.metricsEl);

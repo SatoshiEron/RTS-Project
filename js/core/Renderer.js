@@ -70,9 +70,18 @@ export default class Renderer {
     this.showTerritory = true;      // заливка территории фракций
     this.showGeometryPoints = false; // геометрические вершины провинций
     this.showRoadRailPoints = false; // управляющие точки дорог и железных дорог
-    this.showMilitaryFront = true;  // военный фронт (FrontlineSystem)
+    this.showControl = true;        // фактический контроль армий
+    this.showMilitaryFront = true;  // линия фактического соприкосновения
     this.showPoliticalFront = true; // политическая граница (drawFrontline)
     this.provinceBorderWidth = 1;   // толщина границ провинций
+    this.militaryFrontWidth = 2.5;   // базовая толщина военной линии фронта
+
+    this.controlLayer = document.createElement("canvas");
+    this.controlLayer.width = 256;
+    this.controlLayer.height = 256;
+    this.controlCtx = this.controlLayer.getContext("2d");
+    this._controlLayerStamp = -1;
+    this._controlLandMask = null;
 
     this.territoryLayer = document.createElement("canvas");
     this.territoryLayer.width = 256;
@@ -232,7 +241,18 @@ export default class Renderer {
     for (let py = 0; py < TH; py++) {
       const wy = (py + 0.5) / TH;
       for (let px = 0; px < TW; px++) {
-        mask[py * TW + px] = g.isWalkable((px + 0.5) / TW, wy) ? 1 : 0;
+        const wx = (px + 0.5) / TW;
+        // Физическая маска суши: только grid/тип провинции.
+        // isWalkable здесь использовать нельзя — он зависит от войны
+        // и владельца, то есть маскирует не физическую географию.
+        if (g.grid && g.grid.length && g.gridWidth > 0 && g.gridHeight > 0) {
+          const gx = Math.min(g.gridWidth - 1, Math.floor(wx * g.gridWidth));
+          const gy = Math.min(g.gridHeight - 1, Math.floor(wy * g.gridHeight));
+          mask[py * TW + px] = g.grid[gy * g.gridWidth + gx] === 1 ? 1 : 0;
+        } else {
+          const province = g.getProvinceAt ? g.getProvinceAt(wx, wy) : null;
+          mask[py * TW + px] = !province || province.type !== "water" ? 1 : 0;
+        }
       }
     }
 
@@ -421,6 +441,76 @@ export default class Renderer {
     console.log(`🗺️ Территория пересобрана за ${(performance.now() - t0).toFixed(0)}мс`);
   }
 
+  drawControlLayer() {
+    const field = this.game.frontline;
+    if (!field || !field.controlP || !field.controlA) return;
+
+    // Поле обновляется вместе с FrontlineSystem (3–4 раза в секунду).
+    // Между тиками используем готовый растр.
+    if (this._controlLayerStamp !== field._lastRecalc) {
+      const t0 = performance.now();
+      const W = this.controlLayer.width;
+      const H = this.controlLayer.height;
+      const N = field.N;
+      const P = field.controlP;
+      const A = field.controlA;
+      const img = this.controlCtx.createImageData(W, H);
+      const data = img.data;
+      const land = this._getTerritoryLandMask(W, H);
+      const player = this.territoryColors.player;
+      const ai = this.territoryColors.ai;
+
+      for (let y = 0; y < H; y++) {
+        const fy = (y + 0.5) / H * (N - 1);
+        const y0 = Math.floor(fy);
+        const y1 = Math.min(N - 1, y0 + 1);
+        const ty = fy - y0;
+        for (let x = 0; x < W; x++) {
+          const pixel = y * W + x;
+          if (!land[pixel]) continue;
+
+          const fx = (x + 0.5) / W * (N - 1);
+          const x0 = Math.floor(fx);
+          const x1 = Math.min(N - 1, x0 + 1);
+          const tx = fx - x0;
+          const i00 = y0 * N + x0;
+          const i10 = y0 * N + x1;
+          const i01 = y1 * N + x0;
+          const i11 = y1 * N + x1;
+          const sample = (arr) =>
+            (arr[i00] * (1 - tx) + arr[i10] * tx) * (1 - ty) +
+            (arr[i01] * (1 - tx) + arr[i11] * tx) * ty;
+
+          const p = sample(P);
+          const a = sample(A);
+          const total = p + a;
+          if (total < 0.08) continue;
+
+          const balance = Math.max(-1, Math.min(1, (p - a) / (total + 1e-5)));
+          const mix = (balance + 1) * 0.5;
+          const strength = Math.min(1, total / 0.9);
+          const alpha = Math.round((0.10 + strength * 0.32) * 255);
+          const o = pixel * 4;
+          data[o] = ai[0] + (player[0] - ai[0]) * mix;
+          data[o + 1] = ai[1] + (player[1] - ai[1]) * mix;
+          data[o + 2] = ai[2] + (player[2] - ai[2]) * mix;
+          data[o + 3] = alpha;
+        }
+      }
+
+      this.controlCtx.putImageData(img, 0, 0);
+      this._controlLayerStamp = field._lastRecalc;
+      this._controlLayerBuildMs = performance.now() - t0;
+    }
+
+    const tl = this.worldToScreen(0, 0);
+    const br = this.worldToScreen(1, 1);
+    this.ctx.save();
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.drawImage(this.controlLayer, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+    this.ctx.restore();
+  }
+
   drawTerritory() {
     if (this.fogMode === 2 || !this.game.cities) return;
 
@@ -485,12 +575,10 @@ export default class Renderer {
 
     if (!map) return;
 
-    // ===== ТЕРРИТОРИЯ (только политический слой) =====
-    if (this.mapMode === 'political' && this.showTerritory) {
-      this.drawTerritory();
-    }
-
+    // Политическая принадлежность рисуется непосредственно по полигонам провинций.
+    // Старый distance-field слой (города + штриховка) больше не накладывается.
     this.drawProvinces(map.provinces || []);
+    if (this.showControl) this.drawControlLayer();
 
     const roads = (map.roads || []).filter(
       (r) => r.type === "road" || r.type === undefined
@@ -503,11 +591,9 @@ export default class Renderer {
     this.drawRoads(roads, "#666666", 2, null, "road");
     this.drawRoads(rails, "#ffcc00", 3, [6, 4], "rail");
 
-    // Фронт — только в политическом слое.
-    if (this.mapMode === 'political') {
-      if (this.showPoliticalFront) this.drawFrontline();
-      if (this.showMilitaryFront) this.drawMilitaryFrontline();
-    }
+    // Границы и фронт независимы от режима подложки карты.
+    if (this.showPoliticalFront) this.drawFrontline();
+    if (this.showMilitaryFront) this.drawMilitaryFrontline();
 
     this.drawPoints(map.points || []);
 
@@ -1051,12 +1137,12 @@ export default class Renderer {
           fillColor = "rgba(118, 128, 92, 0.35)";
           strokeColor = "rgba(170, 175, 150, 0.35)";
         }
-      } else if (prov.owner === 1) {
-        fillColor = "rgba(50, 150, 255, 0.15)";
-        strokeColor = atWar ? "rgba(255, 80, 80, 0.7)" : "rgba(50, 255, 150, 0.5)";
-      } else if (prov.owner === 2) {
-        fillColor = "rgba(255, 80, 80, 0.15)";
-        strokeColor = atWar ? "rgba(255, 80, 80, 0.7)" : "rgba(50, 255, 150, 0.5)";
+      } else if (prov.owner === this.game.playerId) {
+        fillColor = this.showTerritory ? "rgba(50, 150, 255, 0.22)" : null;
+        strokeColor = "rgba(205, 220, 235, 0.28)";
+      } else if (prov.owner === this.game.aiId) {
+        fillColor = this.showTerritory ? "rgba(255, 80, 80, 0.22)" : null;
+        strokeColor = "rgba(205, 220, 235, 0.28)";
       } else {
         const hue = (prov.id * 137.508) % 360;
         fillColor = `hsla(${hue}, 70%, 50%, 0.08)`;
@@ -2279,7 +2365,7 @@ getUnitTypeKey(unit) {
         ctx.lineTo(p.x, p.y);
       }
       ctx.strokeStyle = "rgba(255, 96, 64, 0.9)";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = this.militaryFrontWidth;
       ctx.shadowColor = "rgba(255, 96, 64, 0.8)";
       ctx.shadowBlur = 8;
       ctx.stroke();
@@ -2298,7 +2384,7 @@ getUnitTypeKey(unit) {
         }
       }
       ctx.strokeStyle = "#ffee66";
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = this.militaryFrontWidth * 1.45;
       ctx.shadowColor = "#ffcc33";
       ctx.shadowBlur = 16;
       ctx.stroke();
