@@ -168,6 +168,7 @@ export default class FrontlineSystem {
     this._rawA.set(this._cityA);
     this._unitRawP.fill(0);
     this._unitRawA.fill(0);
+    const provinceArmies = provinces.map(() => ({ player: [], ai: [] }));
     sources += g.cities.length;
 
     // --- Мир ↔ война: в мирное время фронт совпадает с госграницей ---
@@ -203,12 +204,43 @@ export default class FrontlineSystem {
       if (!province) continue;
       const provinceIndex = provinces.indexOf(province);
       if (provinceIndex < 0) continue;
-      const localRadius = this._provinceRadii[provinceIndex] || 0.018;
-
-      this._addSource(isP ? this._rawP : this._rawA, u.x, u.y, W, localRadius, provinceIndex);
       const combatW = W * (u.state === 'fighting' ? 1.2 : 1);
-      this._addSource(isP ? this._unitRawP : this._unitRawA, u.x, u.y, combatW, localRadius, provinceIndex);
+      provinceArmies[provinceIndex][isP ? 'player' : 'ai'].push({
+        x: u.x, y: u.y, weight: combatW
+      });
       sources++;
+    }
+
+    // Конкурентный рост внутри каждой провинции: каждый её пиксель
+    // принадлежит ближайшей армии с поправкой на численность/тип.
+    // Если в провинции только одна сторона, она контролирует всю её площадь.
+    const mask = this._provinceMask;
+    const N = this.N;
+    for (let y = 0; y < N; y++) {
+      const wy = y / (N - 1);
+      for (let x = 0; x < N; x++) {
+        const index = y * N + x;
+        const provinceId = mask[index] - 1;
+        if (provinceId < 0) continue;
+        const armies = provinceArmies[provinceId];
+        if (!armies) continue;
+        const wx = x / (N - 1);
+        let playerCost = Infinity;
+        let aiCost = Infinity;
+        for (const army of armies.player) {
+          const cost = Math.hypot(wx - army.x, wy - army.y) / Math.sqrt(army.weight);
+          if (cost < playerCost) playerCost = cost;
+        }
+        for (const army of armies.ai) {
+          const cost = Math.hypot(wx - army.x, wy - army.y) / Math.sqrt(army.weight);
+          if (cost < aiCost) aiCost = cost;
+        }
+        if (playerCost === Infinity && aiCost === Infinity) continue;
+        if (playerCost === Infinity) this._unitRawA[index] = 1;
+        else if (aiCost === Infinity) this._unitRawP[index] = 1;
+        else if (playerCost <= aiCost) this._unitRawP[index] = 1;
+        else this._unitRawA[index] = 1;
+      }
     }
 
     // --- Инерция: сглаживание поля во времени ---
