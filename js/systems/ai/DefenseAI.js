@@ -6,6 +6,9 @@ export default class DefenseAI {
   }
 
   assessThreats() {
+    // Присутствие чужих войск рядом с городом не является угрозой в мирное время.
+    if (!this.game.isAtWar(this.game.aiId, this.game.playerId)) return [];
+
     const aiCities = this.game.cities.filter(c => c.owner === this.game.aiId);
     const playerUnits = this.game.units.filter(u => u.owner === this.game.playerId && u.isAlive());
 
