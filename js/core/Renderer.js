@@ -75,6 +75,18 @@ export default class Renderer {
     this.showPoliticalFront = true; // политическая граница (drawFrontline)
     this.provinceBorderWidth = 1;   // толщина границ провинций
     this.militaryFrontWidth = 2.5;   // базовая толщина военной линии фронта
+    this.militaryFrontGlow = 8;
+    this.hotFrontWidth = 1.45;
+    this.hotFrontGlow = 16;
+
+    // Параметры визуализации контроля территорий — доступны из инженерного меню.
+    this.controlStyle = {
+      minTotal: 0.08,
+      strengthScale: 0.9,
+      boundaryWidth: 0.16,
+      alphaBase: 0.28,
+      alphaBoost: 0.48,
+    };
 
     this.controlLayer = document.createElement("canvas");
     this.controlLayer.width = 256;
@@ -459,6 +471,7 @@ export default class Renderer {
       const land = this._getTerritoryLandMask(W, H);
       const player = this.territoryColors.player;
       const ai = this.territoryColors.ai;
+      const style = this.controlStyle;
 
       for (let y = 0; y < H; y++) {
         const fy = (y + 0.5) / H * (N - 1);
@@ -484,16 +497,14 @@ export default class Renderer {
           const p = sample(P);
           const a = sample(A);
           const total = p + a;
-          if (total < 0.08) continue;
+          if (total < style.minTotal) continue;
 
           const balance = (p - a) / (total + 1e-5);
-          const strength = Math.min(1, total / 0.9);
-          // Пиксель принадлежит стороне с большим давлением.
-          // Только узкая полоса равного давления смешивает цвета — получается
-          // читаемая внутренняя линия раздела, а не два прозрачных радиуса.
-          const boundary = Math.max(0, 1 - Math.abs(balance) / 0.16);
+          const strength = Math.min(1, total / style.strengthScale);
+          // Ширина перехода между цветами и насыщенность заливки настраиваются в инженерном меню.
+          const boundary = Math.max(0, 1 - Math.abs(balance) / style.boundaryWidth);
           const side = balance >= 0 ? player : ai;
-          const alpha = Math.round((0.28 + strength * 0.48) * 255);
+          const alpha = Math.round(Math.min(1, style.alphaBase + strength * style.alphaBoost) * 255);
           const o = pixel * 4;
           data[o] = side[0] + (player[0] + ai[0]) * 0.5 * boundary - side[0] * boundary;
           data[o + 1] = side[1] + (player[1] + ai[1]) * 0.5 * boundary - side[1] * boundary;
@@ -2375,7 +2386,7 @@ getUnitTypeKey(unit) {
       ctx.strokeStyle = "rgba(255, 96, 64, 0.9)";
       ctx.lineWidth = this.militaryFrontWidth;
       ctx.shadowColor = "rgba(255, 96, 64, 0.8)";
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = this.militaryFrontGlow;
       ctx.stroke();
 
       // Горячие участки (рядом fighting-юниты) — ярче и толще поверх.
@@ -2392,9 +2403,9 @@ getUnitTypeKey(unit) {
         }
       }
       ctx.strokeStyle = "#ffee66";
-      ctx.lineWidth = this.militaryFrontWidth * 1.45;
+      ctx.lineWidth = this.militaryFrontWidth * this.hotFrontWidth;
       ctx.shadowColor = "#ffcc33";
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = this.hotFrontGlow;
       ctx.stroke();
     }
 
