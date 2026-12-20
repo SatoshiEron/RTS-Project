@@ -1152,16 +1152,27 @@ export default class Renderer {
           fillColor = "rgba(118, 128, 92, 0.35)";
           strokeColor = "rgba(170, 175, 150, 0.35)";
         }
-      } else if (prov.owner === this.game.playerId) {
-        fillColor = this.showTerritory ? "rgba(50, 150, 255, 0.22)" : null;
-        strokeColor = "rgba(205, 220, 235, 0.28)";
-      } else if (prov.owner === this.game.aiId) {
-        fillColor = this.showTerritory ? "rgba(255, 80, 80, 0.22)" : null;
-        strokeColor = "rgba(205, 220, 235, 0.28)";
       } else {
-        const hue = (prov.id * 137.508) % 360;
-        fillColor = `hsla(${hue}, 70%, 50%, 0.08)`;
-        strokeColor = `hsla(${hue}, 70%, 70%, 0.2)`;
+        const provinceCities = (this.game.cities || []).filter(c => c.provinceId === prov.id);
+        const cityOwners = new Set(provinceCities.map(c => c.owner));
+        const hasMixedCityControl = cityOwners.size > 1;
+
+        if (hasMixedCityControl) {
+          // В провинции есть города разных владельцев: не заливаем её
+          // целиком цветом одного государства — флаги городов показывают контроль.
+          fillColor = this.showTerritory ? "rgba(135, 145, 155, 0.09)" : null;
+          strokeColor = "rgba(205, 220, 235, 0.28)";
+        } else if (prov.owner === this.game.playerId) {
+          fillColor = this.showTerritory ? "rgba(50, 150, 255, 0.22)" : null;
+          strokeColor = "rgba(205, 220, 235, 0.28)";
+        } else if (prov.owner === this.game.aiId) {
+          fillColor = this.showTerritory ? "rgba(255, 80, 80, 0.22)" : null;
+          strokeColor = "rgba(205, 220, 235, 0.28)";
+        } else {
+          const hue = (prov.id * 137.508) % 360;
+          fillColor = `hsla(${hue}, 70%, 50%, 0.08)`;
+          strokeColor = `hsla(${hue}, 70%, 70%, 0.2)`;
+        }
       }
 
       ctx.strokeStyle = strokeColor;

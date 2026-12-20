@@ -1142,7 +1142,16 @@ export default class GameState {
 
     if (city.provinceId) {
       const prov = this.provincesById.get(city.provinceId);
-      if (prov) prov.owner = unit.owner;
+      if (prov) {
+        // Провинция переходит к фракции только после захвата ВСЕХ её городов.
+        // До этого города могут принадлежать разным сторонам, а провинция
+        // сохраняет прежнего политического владельца.
+        const provinceCities = this.cities.filter(c => c.provinceId === city.provinceId);
+        if (provinceCities.length > 0 &&
+            provinceCities.every(c => c.owner === unit.owner)) {
+          prov.owner = unit.owner;
+        }
+      }
     }
 
     if (this.renderer && this.renderer.markTerritoryDirty) {
