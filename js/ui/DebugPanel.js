@@ -35,6 +35,26 @@ export default class DebugPanel {
     const fl = () => this.game.frontline.cfg;
     const style = () => r.controlStyle;
 
+    this.panel.appendChild(this._section("Тестовые читы"));
+    this.panel.appendChild(this._check(
+      "Управление обеими сторонами",
+      () => this.game.cheats.controlBothSides,
+      v => {
+        this.game.cheats.controlBothSides = v;
+        this.game.selectedUnit = null;
+        this.game.selectedUnits = [];
+        console.log(v ? "🧪 Управление обеими сторонами включено" : "🧪 Управление обеими сторонами выключено");
+      }
+    ));
+    this.panel.appendChild(this._check(
+      "Бесконечные ресурсы",
+      () => this.game.cheats.infiniteResources,
+      v => {
+        this.game.cheats.infiniteResources = v;
+        console.log(v ? "🧪 Бесконечные ресурсы включены" : "🧪 Бесконечные ресурсы выключены");
+      }
+    ));
+
     this.panel.appendChild(this._section("Слои"));
     this.panel.appendChild(this._check("Территория фракций", () => r.showTerritory, v => r.showTerritory = v));
     this.panel.appendChild(this._check("Геометрические точки провинций", () => r.showGeometryPoints, v => r.showGeometryPoints = v));
