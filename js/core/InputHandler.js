@@ -165,10 +165,14 @@ export default class InputHandler {
 
     // ===== 1. АТАКА ПО ВРАГУ =====
     const targetUnit = this.game.getUnitAt(wx, wy);
+    const commandOwner =
+      this.game.selectedUnits[0]?.owner ??
+      this.game.selectedUnit?.owner ??
+      this.game.playerId;
 
     if (
       targetUnit &&
-      targetUnit.owner !== this.game.playerId &&
+      targetUnit.owner !== commandOwner &&
       targetUnit.isAlive()
     ) {
       if (this.game.selectedUnits.length > 0) {
@@ -176,7 +180,7 @@ export default class InputHandler {
           if (
             u &&
             u.isAlive() &&
-            u.owner === this.game.playerId
+            u.owner === commandOwner
           ) {
             u.setTarget(targetUnit.x, targetUnit.y);
             u.aiState = 'attacking';
@@ -190,7 +194,7 @@ export default class InputHandler {
 
       if (
         this.game.selectedUnit &&
-        this.game.selectedUnit.owner === this.game.playerId &&
+        this.game.selectedUnit.owner === commandOwner &&
         this.game.selectedUnit.isAlive()
       ) {
         this.game.selectedUnit.setTarget(targetUnit.x, targetUnit.y);
@@ -212,7 +216,7 @@ export default class InputHandler {
     if (this.game.selectedUnits.length > 0) {
       // ИЗМЕНЕНО: проверяем каждого юнита (морпехи могут, танки — нет).
       const aliveUnits = this.game.selectedUnits.filter(
-        (u) => u && u.isAlive() && u.owner === this.game.playerId
+        (u) => u && u.isAlive() && u.owner === commandOwner
       );
 
       const allWalkable = aliveUnits.every((u) =>
@@ -244,7 +248,7 @@ export default class InputHandler {
     // ===== 3. ДВИЖЕНИЕ ОДИНОЧНОГО ЮНИТА =====
     if (
       this.game.selectedUnit &&
-      this.game.selectedUnit.owner === this.game.playerId &&
+      this.game.selectedUnit.owner === commandOwner &&
       this.game.selectedUnit.isAlive()
     ) {
       const unitAtTarget = this.game.getUnitAt(wx, wy);
@@ -252,7 +256,7 @@ export default class InputHandler {
       if (
         unitAtTarget &&
         unitAtTarget.id !== this.game.selectedUnit.id &&
-        unitAtTarget.owner === this.game.playerId
+        unitAtTarget.owner === commandOwner
       ) {
         console.warn('⚠️ Точка занята другим юнитом!');
         return;
