@@ -2349,7 +2349,11 @@ getUnitTypeKey(unit) {
   // ============================================================
   drawMilitaryFrontline() {
     const fl = this.game.frontline;
-    if (!fl || !fl.contours || fl.contours.length === 0) return;
+    if (!fl) return;
+    const contours = typeof fl.getInterpolatedContours === "function"
+      ? fl.getInterpolatedContours(performance.now())
+      : fl.contours;
+    if (!contours || contours.length === 0) return;
 
     const ctx = this.ctx;
 
@@ -2357,7 +2361,7 @@ getUnitTypeKey(unit) {
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
 
-    for (const line of fl.contours) {
+    for (const line of contours) {
       if (line.length < 2) continue;
 
       // Основная линия — тонкая, цвет смеси фракций (красно-оранжевая).
