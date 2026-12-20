@@ -390,11 +390,9 @@ export default class Renderer {
     const PC = this.territoryColors.player;
     const AC = this.territoryColors.ai;
     const landMask = this.territoryMaskLand ? this._getTerritoryLandMask(TW, TH) : null;
-    // Локальная маска контроля городов: в смешанной провинции цвет
-    // определяется ближайшим городом, а не единым владельцем провинции.
-    const ownerMask = this.game.computeCityOwnerMask
-      ? this.game.computeCityOwnerMask(TW)
-      : (this.game.computeOwnerMask ? this.game.computeOwnerMask(TW) : null);
+    // ИЗМЕНЕНО: клип по госгранице — цвет фракции не выходит за пределы
+    // её провинций (маска владельцев: 0 — нейтрал/нет провинции, 1 — игрок, 2 — ИИ).
+    const ownerMask = this.game.computeOwnerMask ? this.game.computeOwnerMask(TW) : null;
     const hatchPeriod = Math.max(2, Math.round(12 * TW / 512));
     const hatchHalf = hatchPeriod / 2;
 
@@ -426,15 +424,16 @@ export default class Renderer {
           (sF[a] * (1 - tx) + sF[b] * tx) * (1 - ty) +
           (sF[c] * (1 - tx) + sF[d] * tx) * ty;
 
-        // Контроль внутри провинции принадлежит ближайшему городу.
-        // Не позволяем глобальному полю соседней провинции перекрасить пиксель.
-        const cityOwner = ownerMask ? ownerMask[py * TW + px] : (s > 0 ? 1 : 2);
-        if (cityOwner === 0) continue;
-        const localS = cityOwner === 1 ? 1 : -1;
-        const cw = 0;
+        // Клип по госгранице: чужая провинция или нейтрал — без цвета.
+        if (ownerMask) {
+          const po = ownerMask[py * TW + px];
+          if (po === 0 || (po === 1) !== (s > 0)) continue;
+        }
 
-        const sideC = localS > 0 ? PC : AC;
-        const hatchC = sideC;
+        const cw = 1 - sm(Wc * 0.8, Wc * 1.2, Math.abs(s));
+
+        const sideC = s > 0 ? PC : AC;
+        const hatchC = ((px + py) % hatchPeriod) < hatchHalf ? PC : AC;
 
         const rim = 1 - sm(0, 0.02, reach);
         const dark = 1 - 0.35 * rim;
@@ -1153,16 +1152,27 @@ export default class Renderer {
           fillColor = "rgba(118, 128, 92, 0.35)";
           strokeColor = "rgba(170, 175, 150, 0.35)";
         }
-      } else if (prov.owner === this.game.playerId) {
-        fillColor = this.showTerritory ? "rgba(50, 150, 255, 0.22)" : null;
-        strokeColor = "rgba(205, 220, 235, 0.28)";
-      } else if (prov.owner === this.game.aiId) {
-        fillColor = this.showTerritory ? "rgba(255, 80, 80, 0.22)" : null;
-        strokeColor = "rgba(205, 220, 235, 0.28)";
       } else {
-        const hue = (prov.id * 137.508) % 360;
-        fillColor = `hsla(${hue}, 70%, 50%, 0.08)`;
-        strokeColor = `hsla(${hue}, 70%, 70%, 0.2)`;
+        const provinceCities = (this.game.cities || []).filter(c => c.provinceId === prov.id);
+        const cityOwners = new Set(provinceCities.map(c => c.owner));
+        const hasMixedCityControl = cityOwners.size > 1;
+
+        if (hasMixedCityControl) {
+          // В провинции есть города разных владельцев: не заливаем её
+          // целиком цветом одного государства — флаги городов показывают контроль.
+          fillColor = this.showTerritory ? "rgba(135, 145, 155, 0.09)" : null;
+          strokeColor = "rgba(205, 220, 235, 0.28)";
+        } else if (prov.owner === this.game.playerId) {
+          fillColor = this.showTerritory ? "rgba(50, 150, 255, 0.22)" : null;
+          strokeColor = "rgba(205, 220, 235, 0.28)";
+        } else if (prov.owner === this.game.aiId) {
+          fillColor = this.showTerritory ? "rgba(255, 80, 80, 0.22)" : null;
+          strokeColor = "rgba(205, 220, 235, 0.28)";
+        } else {
+          const hue = (prov.id * 137.508) % 360;
+          fillColor = `hsla(${hue}, 70%, 50%, 0.08)`;
+          strokeColor = `hsla(${hue}, 70%, 70%, 0.2)`;
+        }
       }
 
       ctx.strokeStyle = strokeColor;
