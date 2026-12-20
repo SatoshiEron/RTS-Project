@@ -166,9 +166,16 @@ export default class FrontlineSystem {
     }
     this._rawP.set(this._cityP);
     this._rawA.set(this._cityA);
+    // Базовый контроль задаётся политическим владельцем провинции.
+    // Армии не создают контроль с нуля на всю площадь: они добавляют
+    // локальное давление поверх этой основы.
+    const ownerMask = g.computeOwnerMask(this.N);
     this._unitRawP.fill(0);
     this._unitRawA.fill(0);
-    const provinceArmies = provinces.map(() => ({ player: [], ai: [] }));
+    for (let i = 0; i < ownerMask.length; i++) {
+      if (ownerMask[i] === 1) this._unitRawP[i] = 0.55;
+      else if (ownerMask[i] === 2) this._unitRawA[i] = 0.55;
+    }
     sources += g.cities.length;
 
     // --- Мир ↔ война: в мирное время фронт совпадает с госграницей ---
@@ -204,43 +211,17 @@ export default class FrontlineSystem {
       if (!province) continue;
       const provinceIndex = provinces.indexOf(province);
       if (provinceIndex < 0) continue;
-      const combatW = W * (u.state === 'fighting' ? 1.2 : 1);
-      provinceArmies[provinceIndex][isP ? 'player' : 'ai'].push({
-        x: u.x, y: u.y, weight: combatW
-      });
+      // Локальное давление ограничено собственной провинцией.
+      // Радиус зависит от её размера, а сила — от типа и живой численности.
+      // Один юнит способен создать небольшой выступ, но не перекрасить
+      // всю провинцию: для этого потребуется накопленное давление нескольких частей.
+      const radius = this._provinceRadii[provinceIndex] || this.cfg.unitR;
+      const pressure = 0.82 * W * (u.state === 'fighting' ? 1.15 : 1);
+      this._addSource(
+        isP ? this._unitRawP : this._unitRawA,
+        u.x, u.y, pressure, radius, provinceIndex
+      );
       sources++;
-    }
-
-    // Конкурентный рост внутри каждой провинции: каждый её пиксель
-    // принадлежит ближайшей армии с поправкой на численность/тип.
-    // Если в провинции только одна сторона, она контролирует всю её площадь.
-    const mask = this._provinceMask;
-    const N = this.N;
-    for (let y = 0; y < N; y++) {
-      const wy = y / (N - 1);
-      for (let x = 0; x < N; x++) {
-        const index = y * N + x;
-        const provinceId = mask[index] - 1;
-        if (provinceId < 0) continue;
-        const armies = provinceArmies[provinceId];
-        if (!armies) continue;
-        const wx = x / (N - 1);
-        let playerCost = Infinity;
-        let aiCost = Infinity;
-        for (const army of armies.player) {
-          const cost = Math.hypot(wx - army.x, wy - army.y) / Math.sqrt(army.weight);
-          if (cost < playerCost) playerCost = cost;
-        }
-        for (const army of armies.ai) {
-          const cost = Math.hypot(wx - army.x, wy - army.y) / Math.sqrt(army.weight);
-          if (cost < aiCost) aiCost = cost;
-        }
-        if (playerCost === Infinity && aiCost === Infinity) continue;
-        if (playerCost === Infinity) this._unitRawA[index] = 1;
-        else if (aiCost === Infinity) this._unitRawP[index] = 1;
-        else if (playerCost <= aiCost) this._unitRawP[index] = 1;
-        else this._unitRawA[index] = 1;
-      }
     }
 
     // --- Инерция: сглаживание поля во времени ---
@@ -298,7 +279,9 @@ export default class FrontlineSystem {
         maxX = Math.max(maxX, v.x); maxY = Math.max(maxY, v.y);
       }
       const span = Math.max(maxX - minX, maxY - minY);
-      radii[i] = Math.max(0.006, Math.min(0.045, span * 0.18));
+      // Радиус заметного влияния — небольшая доля размера провинции.
+      // Это не позволяет одному юниту мгновенно перетянуть крупную область.
+      radii[i] = Math.max(0.003, Math.min(0.025, span * 0.08));
       boxes.push({ index: i, vertices, minX, minY, maxX, maxY });
     }
 
