@@ -390,9 +390,11 @@ export default class Renderer {
     const PC = this.territoryColors.player;
     const AC = this.territoryColors.ai;
     const landMask = this.territoryMaskLand ? this._getTerritoryLandMask(TW, TH) : null;
-    // ИЗМЕНЕНО: клип по госгранице — цвет фракции не выходит за пределы
-    // её провинций (маска владельцев: 0 — нейтрал/нет провинции, 1 — игрок, 2 — ИИ).
-    const ownerMask = this.game.computeOwnerMask ? this.game.computeOwnerMask(TW) : null;
+    // Локальная маска контроля городов: в смешанной провинции цвет
+    // определяется ближайшим городом, а не единым владельцем провинции.
+    const ownerMask = this.game.computeCityOwnerMask
+      ? this.game.computeCityOwnerMask(TW)
+      : (this.game.computeOwnerMask ? this.game.computeOwnerMask(TW) : null);
     const hatchPeriod = Math.max(2, Math.round(12 * TW / 512));
     const hatchHalf = hatchPeriod / 2;
 
@@ -424,16 +426,15 @@ export default class Renderer {
           (sF[a] * (1 - tx) + sF[b] * tx) * (1 - ty) +
           (sF[c] * (1 - tx) + sF[d] * tx) * ty;
 
-        // Клип по госгранице: чужая провинция или нейтрал — без цвета.
-        if (ownerMask) {
-          const po = ownerMask[py * TW + px];
-          if (po === 0 || (po === 1) !== (s > 0)) continue;
-        }
+        // Контроль внутри провинции принадлежит ближайшему городу.
+        // Не позволяем глобальному полю соседней провинции перекрасить пиксель.
+        const cityOwner = ownerMask ? ownerMask[py * TW + px] : (s > 0 ? 1 : 2);
+        if (cityOwner === 0) continue;
+        const localS = cityOwner === 1 ? 1 : -1;
+        const cw = 0;
 
-        const cw = 1 - sm(Wc * 0.8, Wc * 1.2, Math.abs(s));
-
-        const sideC = s > 0 ? PC : AC;
-        const hatchC = ((px + py) % hatchPeriod) < hatchHalf ? PC : AC;
+        const sideC = localS > 0 ? PC : AC;
+        const hatchC = sideC;
 
         const rim = 1 - sm(0, 0.02, reach);
         const dark = 1 - 0.35 * rim;
