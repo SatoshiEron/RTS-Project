@@ -408,6 +408,12 @@ export default class CombatSystem {
 
       if (next.captured) {
         prov.owner = attacker;
+
+        // Смена политического владельца требует пересборки заливки территории.
+        if (g.renderer && typeof g.renderer.markTerritoryDirty === "function") {
+          g.renderer.markTerritoryDirty();
+        }
+
         prov.captureProgress = 0;
         prov.captureIdle = 0;
         prov.captureFaction = null;

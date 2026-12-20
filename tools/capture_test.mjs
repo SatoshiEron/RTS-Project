@@ -145,6 +145,16 @@ test('интеграция: два пехотинца меняют владел�
   assert.equal(g.prov.owner, 2);
 });
 
+test('интеграция: захват помечает слой политической территории для перерисовки', () => {
+  const g = makeGame(1, [{ owner: 2, x: 0.5, y: 0.5 }, { owner: 2, x: 0.52, y: 0.5 }]);
+  let dirtyCalls = 0;
+  g.renderer = { markTerritoryDirty() { dirtyCalls++; } };
+  const t = runIntegration(g, 120);
+  assert.ok(t !== null, 'провинция должна быть захвачена');
+  assert.equal(g.prov.owner, 2);
+  assert.equal(dirtyCalls, 1, `ожидался один запрос перерисовки, получено ${dirtyCalls}`);
+});
+
 test('интеграция: союзный юнит (не в войне) не захватывает', () => {
   const g = makeGame(1, [{ owner: 1, x: 0.5, y: 0.5 }, { owner: 3, x: 0.52, y: 0.5 }]);
   g.isAtWar = () => false;
