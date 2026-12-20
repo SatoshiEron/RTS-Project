@@ -1,3 +1,7 @@
+import { groupedParams, readParam, writeParam, snapshot, applySnapshot, resetAll } from "./tuningSchema.js";
+
+const STORAGE_KEY = "rts.tuning.v1";
+
 // ============================================================
 // ИНЖЕНЕРНОЕ МЕНЮ (W+F) — отладочная панель поверх игры.
 // Тумблеры слоёв/анимаций и живые параметры рендера и фронта.
@@ -12,6 +16,10 @@ export default class DebugPanel {
 
     this._pressed = new Set();
     this._chordFired = false;
+
+    this._targets = { front: game.frontline, combat: game.combat };
+    this._sliderRefs = [];
+    this._loadSaved();
 
     this._build();
     this._bindKeys();
@@ -49,22 +57,41 @@ export default class DebugPanel {
     this.panel.appendChild(this._check("Огни от уровня города", () => r.roadAnim.levelScale, (v) => (r.roadAnim.levelScale = v)));
 
     // --- Параметры ---
-    this.panel.appendChild(this._section("Параметры"));
-    const fl = () => this.game.frontline.cfg;
+    this.panel.appendChild(this._section("Параметры рендера"));
     this.panel.appendChild(this._slider("Толщина границ провинций", 0.5, 4, 0.1,
       () => r.provinceBorderWidth, (v) => (r.provinceBorderWidth = v)));
     this.panel.appendChild(this._slider("Толщина военного фронта", 1, 8, 0.25,
       () => r.militaryFrontWidth, (v) => (r.militaryFrontWidth = v)));
     this.panel.appendChild(this._slider("Плотность огней", 0, 2, 0.05,
       () => r.roadAnim.density, (v) => (r.roadAnim.density = v)));
-    this.panel.appendChild(this._slider("Фронт: инерция", 0.05, 0.8, 0.01,
-      () => fl().lerp, (v) => (fl().lerp = v)));
-    this.panel.appendChild(this._slider("Фронт: порог присутствия", 0.05, 0.4, 0.01,
-      () => fl().presenceThreshold, (v) => (fl().presenceThreshold = v)));
-    this.panel.appendChild(this._slider("Фронт: радиус юнита", 0.03, 0.15, 0.005,
-      () => fl().unitR, (v) => (fl().unitR = v)));
-    this.panel.appendChild(this._slider("Фронт: радиус города", 0.06, 0.25, 0.005,
-      () => fl().cityR, (v) => (fl().cityR = v)));
+
+    // Фронт и захват — из схемы (tuningSchema.js), значения живут в объектах систем.
+    for (const [group, params] of groupedParams()) {
+      this.panel.appendChild(this._section(group));
+      for (const prm of params) {
+        const row = this._slider(prm.label, prm.min, prm.max, prm.step,
+          () => readParam(this._targets, prm),
+          (v) => { writeParam(this._targets, prm, v); this._save(); });
+        this._sliderRefs.push({ prm, row });
+        this.panel.appendChild(row);
+      }
+    }
+
+    // --- Настройки: файл, сброс, сохранение ---
+    this.panel.appendChild(this._section("Настройки"));
+    const bar = document.createElement("div");
+    bar.className = "debug-panel-actions";
+    bar.appendChild(this._button("📋 Копировать", () => this._copyJson()));
+    bar.appendChild(this._button("⬇ Из поля", () => this._applyFromField()));
+    bar.appendChild(this._button("↺ Сброс", () => this._reset()));
+    this.panel.appendChild(bar);
+    this.jsonEl = document.createElement("textarea");
+    this.jsonEl.className = "debug-panel-json";
+    this.jsonEl.placeholder = "JSON настроек: вставьте сюда и нажмите «Из поля»";
+    this.panel.appendChild(this.jsonEl);
+    this.noteEl = document.createElement("div");
+    this.noteEl.className = "debug-panel-note";
+    this.panel.appendChild(this.noteEl);
 
     // --- Действия и метрики ---
     this.panel.appendChild(this._section("Диагностика"));
@@ -74,6 +101,71 @@ export default class DebugPanel {
 
     document.body.appendChild(this.panel);
     this.hide();
+  }
+
+  _button(label, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  _note(text) {
+    this.noteEl.textContent = text;
+  }
+
+  _copyJson() {
+    const text = JSON.stringify(snapshot(this._targets), null, 2);
+    this.jsonEl.value = text;
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+    this._note("Скопировано в буфер и в поле");
+  }
+
+  _applyFromField() {
+    let data;
+    try {
+      data = JSON.parse(this.jsonEl.value);
+    } catch (e) {
+      this._note("Ошибка JSON: " + e.message);
+      return;
+    }
+    const res = applySnapshot(this._targets, data);
+    this._refreshSliders();
+    this._save();
+    this._note(`Применено: ${res.applied}` +
+      (res.ignored.length ? `, пропущено: ${res.ignored.join(", ")}` : ""));
+  }
+
+  _reset() {
+    resetAll(this._targets);
+    this._refreshSliders();
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* хранилище недоступно */ }
+    this._note("Сброшено к значениям по умолчанию");
+  }
+
+  _refreshSliders() {
+    for (const { prm, row } of this._sliderRefs) {
+      const v = readParam(this._targets, prm);
+      row.querySelector("input").value = v;
+      row.querySelector(".debug-panel-slider-value").textContent =
+        Number(v).toFixed(prm.integer ? 0 : (prm.step < 0.01 ? 3 : 2));
+    }
+  }
+
+  _save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot(this._targets)));
+    } catch (e) { /* хранилище недоступно — настройки живут до перезагрузки */ }
+  }
+
+  _loadSaved() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) applySnapshot(this._targets, JSON.parse(raw));
+    } catch (e) {
+      console.warn("Инженерное меню: сохранённые настройки повреждены", e);
+    }
   }
 
   _section(title) {
@@ -114,12 +206,13 @@ export default class DebugPanel {
     input.max = max;
     input.step = step;
     input.value = get();
-    value.textContent = Number(get()).toFixed(2);
+    const dec = step < 0.01 ? 3 : 2;
+    value.textContent = Number(get()).toFixed(dec);
 
     input.addEventListener("input", () => {
       const v = parseFloat(input.value);
       set(v);
-      value.textContent = v.toFixed(2);
+      value.textContent = v.toFixed(dec);
     });
 
     const top = document.createElement("div");
@@ -165,6 +258,13 @@ export default class DebugPanel {
       this.metricsEl.textContent =
         `Фронт: ${fl.lastMs.toFixed(1)} мс · источников ${fl.lastSources} · ` +
         `точек ${fl.lastPoints} · ${this.game.isAtWar(this.game.playerId, this.game.aiId) ? "⚔️ война" : "🕊️ мир"}`;
+      let active = 0, peak = 0;
+      for (const prov of this.game.map.provinces || []) {
+        const c = prov.captureProgress || 0;
+        if (c > 0) { active++; if (c > peak) peak = c; }
+      }
+      this.metricsEl.textContent +=
+        ` · захват: ${active} прov., макс. ${Math.round(peak * 100)}%`;
     }, 500);
   }
 

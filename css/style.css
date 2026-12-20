@@ -1031,3 +1031,9 @@ canvas:active {
   transition: none !important;
   user-select: none !important;
 }
+
+/* ИНЖЕНЕРНОЕ МЕНЮ: кнопки файла настроек и поле JSON */
+.debug-panel-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.debug-panel-actions button { flex: 1 1 auto; font-size: 12px; }
+.debug-panel-json { width: 100%; height: 90px; margin-top: 6px; font: 11px monospace; box-sizing: border-box; }
+.debug-panel-note { font-size: 11px; opacity: 0.8; min-height: 14px; margin-top: 4px; }

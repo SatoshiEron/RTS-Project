@@ -60,7 +60,21 @@ const CFG = {
 
   // Радиус вокруг fighting-юнита, где контур рисуется ярче/толще.
   hotRadius: 0.04,
+
+  // Давление и базовый контроль (раньше были зашиты в код).
+  ownerBaseline: 0.55, // базовый контроль владельца провинции
+  unitPressure: 0.82,  // базовое давление одного юнита
+  fightBoost: 1.15,    // множитель давления юнита в бою
+
+  // Радиус влияния юнита внутри провинции:
+  // clamp(размер провинции · radiusFactor, radiusMin, radiusMax).
+  radiusFactor: 0.08,
+  radiusMin: 0.003,
+  radiusMax: 0.025,
 };
+
+// Значения по умолчанию — для сброса в инженерном меню.
+export const FRONT_CFG_DEFAULTS = CFG;
 
 export default class FrontlineSystem {
   constructor(game) {
@@ -134,6 +148,30 @@ export default class FrontlineSystem {
     this._slowLogged = false;
   }
 
+  // Живая настройка параметра (инженерное меню). Сбрасывает кэши, которые
+  // зависят от параметра, чтобы изменение сразу попало в поле.
+  applyConfig(key, value) {
+    if (!(key in CFG)) return false;
+    this.cfg[key] = value;
+    switch (key) {
+      case 'cutoffK':
+        for (let i = 0; i < 256; i++) {
+          this._expTable[i] = Math.exp(-this.cfg.cutoffK * Math.sqrt(i / 255));
+        }
+        break;
+      case 'cityR':
+      case 'cityW':
+        this._citySig = null; // якоря городов пересоберутся на следующем тике
+        break;
+      case 'radiusFactor':
+      case 'radiusMin':
+      case 'radiusMax':
+        this._provinceCacheKey = null; // радиусы провинций пересчитаются
+        break;
+    }
+    return true;
+  }
+
   // Вызывается из GameState.update каждый кадр; внутри — throttle.
   update() {
     const now = performance.now();
@@ -173,8 +211,8 @@ export default class FrontlineSystem {
     this._unitRawP.fill(0);
     this._unitRawA.fill(0);
     for (let i = 0; i < ownerMask.length; i++) {
-      if (ownerMask[i] === 1) this._unitRawP[i] = 0.55;
-      else if (ownerMask[i] === 2) this._unitRawA[i] = 0.55;
+      if (ownerMask[i] === 1) this._unitRawP[i] = this.cfg.ownerBaseline;
+      else if (ownerMask[i] === 2) this._unitRawA[i] = this.cfg.ownerBaseline;
     }
     sources += g.cities.length;
 
@@ -216,7 +254,7 @@ export default class FrontlineSystem {
       // Один юнит способен создать небольшой выступ, но не перекрасить
       // всю провинцию: для этого потребуется накопленное давление нескольких частей.
       const radius = this._provinceRadii[provinceIndex] || this.cfg.unitR;
-      const pressure = 0.82 * W * (u.state === 'fighting' ? 1.15 : 1);
+      const pressure = this.cfg.unitPressure * W * (u.state === 'fighting' ? this.cfg.fightBoost : 1);
       this._addSource(
         isP ? this._unitRawP : this._unitRawA,
         u.x, u.y, pressure, radius, provinceIndex
@@ -281,7 +319,7 @@ export default class FrontlineSystem {
       const span = Math.max(maxX - minX, maxY - minY);
       // Радиус заметного влияния — небольшая доля размера провинции.
       // Это не позволяет одному юниту мгновенно перетянуть крупную область.
-      radii[i] = Math.max(0.003, Math.min(0.025, span * 0.08));
+      radii[i] = Math.max(this.cfg.radiusMin, Math.min(this.cfg.radiusMax, span * this.cfg.radiusFactor));
       boxes.push({ index: i, vertices, minX, minY, maxX, maxY });
     }
 
