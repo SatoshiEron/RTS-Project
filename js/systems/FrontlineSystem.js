@@ -58,6 +58,9 @@ const CFG = {
 
   chaikinIterations: 2,
 
+  // Гистерезис выбора диагонали в седловых ячейках Marching Squares.
+  saddleHysteresis: 0.02,
+
   // Радиус вокруг fighting-юнита, где контур рисуется ярче/толще.
   hotRadius: 0.04,
 };
@@ -102,6 +105,9 @@ export default class FrontlineSystem {
     // Рабочие буферы контура.
     this._D = new Float32Array(size);
     this._active = new Uint8Array(size);
+    // Предыдущий выбор диагонали для каждой ячейки Marching Squares:
+    // -1 = отрицательное среднее, 1 = положительное, 0 = ещё не выбрано.
+    this._saddleChoices = new Int8Array(size);
 
     // Буферы склейки контура: точка пересечения живёт на ребре сетки,
     // id ребра — целое (горизонтальное: j*N+i, вертикальное: N*N+j*N+i).
@@ -125,6 +131,9 @@ export default class FrontlineSystem {
 
     // Результат для Renderer: массив полилиний [{x, y, hot}, ...] в world-координатах.
     this.contours = [];
+    this._prevContours = [];
+    this._nextContours = [];
+    this._contourFrom = 0;
 
     // Метрики (фаза 1 дизайна — в консоль).
     this.lastMs = 0;
@@ -244,7 +253,10 @@ export default class FrontlineSystem {
       }
     }
 
-    this.contours = this._extractContours();
+    this._prevContours = this.contours;
+    this._nextContours = this._extractContours();
+    this._contourFrom = performance.now();
+    this.contours = this._nextContours;
 
     // --- Метрики ---
     this.lastMs = performance.now() - t0;
@@ -255,6 +267,41 @@ export default class FrontlineSystem {
       this._slowLogged = true;
       console.warn(`⚠️ Фронт: пересчёт ${this.lastMs.toFixed(1)}мс (бюджет 2мс), источников ${sources}`);
     }
+  }
+
+  // Возвращает плавно интерполированный контур между двумя последними пересчётами.
+  // При изменении топологии безопасно переключается на следующий контур без интерполяции.
+  getInterpolatedContours(now = performance.now()) {
+    const prev = this._prevContours;
+    const next = this._nextContours;
+    if (!prev || !next || prev.length !== next.length) return next || this.contours;
+
+    for (let i = 0; i < next.length; i++) {
+      if (!prev[i] || prev[i].length !== next[i].length) return next;
+    }
+
+    const duration = Math.max(1, this.cfg.recalcInterval * 1000);
+    const t = Math.max(0, Math.min(1, (now - this._contourFrom) / duration));
+    if (t >= 1) return next;
+
+    const result = new Array(next.length);
+    for (let i = 0; i < next.length; i++) {
+      const prevLine = prev[i];
+      const nextLine = next[i];
+      const line = new Array(nextLine.length);
+      for (let j = 0; j < nextLine.length; j++) {
+        const a = prevLine[j];
+        const b = nextLine[j];
+        line[j] = {
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+          hot: b.hot,
+          ...(b.closed ? { closed: true } : {}),
+        };
+      }
+      result[i] = line;
+    }
+    return result;
   }
 
   // Строит локальную маску провинций на той же сетке, что и поле контроля.
@@ -396,6 +443,20 @@ export default class FrontlineSystem {
     }
   }
 
+  // Выбор диагонали для седловой ячейки с гистерезисом.
+  _getSaddleChoice(cellIndex, mean) {
+    const choices = this._saddleChoices;
+    const previous = choices[cellIndex];
+    if (previous === 0) {
+      choices[cellIndex] = mean > 0 ? 1 : -1;
+    } else if (mean > this.cfg.saddleHysteresis) {
+      choices[cellIndex] = 1;
+    } else if (mean < -this.cfg.saddleHysteresis) {
+      choices[cellIndex] = -1;
+    }
+    return choices[cellIndex];
+  }
+
   // Контур D=0 по сглаженным полям: Marching Squares → склейка → Chaikin.
   _extractContours() {
     const N = this.N;
@@ -456,8 +517,10 @@ export default class FrontlineSystem {
           case 2: edges.push(reg(idT, xT, yT), reg(idR, xR, yR)); break;
           case 3: edges.push(reg(idL, xL, yL), reg(idR, xR, yR)); break;
           case 4: edges.push(reg(idR, xR, yR), reg(idB, xB, yB)); break;
-          case 5: // седло: разрешение по знаку центра ячейки
-            if ((va + vb + vc + vd) / 4 > 0) {
+          case 5: { // седло: выбор диагонали с гистерезисом
+            const mean = (va + vb + vc + vd) / 4;
+            const choice = this._getSaddleChoice(ia, mean);
+            if (choice > 0) {
               edges.push(reg(idT, xT, yT), reg(idR, xR, yR));
               edges.push(reg(idL, xL, yL), reg(idB, xB, yB));
             } else {
@@ -465,12 +528,15 @@ export default class FrontlineSystem {
               edges.push(reg(idR, xR, yR), reg(idB, xB, yB));
             }
             break;
+          }
           case 6: edges.push(reg(idT, xT, yT), reg(idB, xB, yB)); break;
           case 7: edges.push(reg(idL, xL, yL), reg(idB, xB, yB)); break;
           case 8: edges.push(reg(idL, xL, yL), reg(idB, xB, yB)); break;
           case 9: edges.push(reg(idT, xT, yT), reg(idB, xB, yB)); break;
-          case 10: // седло
-            if ((va + vb + vc + vd) / 4 > 0) {
+          case 10: { // седло: выбор диагонали с гистерезисом
+            const mean = (va + vb + vc + vd) / 4;
+            const choice = this._getSaddleChoice(ia, mean);
+            if (choice > 0) {
               edges.push(reg(idL, xL, yL), reg(idT, xT, yT));
               edges.push(reg(idR, xR, yR), reg(idB, xB, yB));
             } else {
@@ -478,6 +544,7 @@ export default class FrontlineSystem {
               edges.push(reg(idL, xL, yL), reg(idB, xB, yB));
             }
             break;
+          }
           case 11: edges.push(reg(idR, xR, yR), reg(idB, xB, yB)); break;
           case 12: edges.push(reg(idL, xL, yL), reg(idR, xR, yR)); break;
           case 13: edges.push(reg(idT, xT, yT), reg(idR, xR, yR)); break;
