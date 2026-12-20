@@ -2340,64 +2340,6 @@ export default class GameState {
     return undefined;
   }
 
-  // Маска локального контроля городов внутри каждой провинции.
-  // В смешанной провинции каждый пиксель относится к ближайшему городу,
-  // поэтому захват одного города не перекрашивает владения соседних городов.
-  // Значения: 0 — нет города/нейтральный город, 1 — игрок, 2 — ИИ.
-  computeCityOwnerMask(res) {
-    const mask = new Uint8Array(res * res);
-    const provinces = this.map.provinces || [];
-    const boxes = [];
-
-    for (let i = 0; i < provinces.length; i++) {
-      const p = provinces[i];
-      if (!p.vertices || p.vertices.length < 3) continue;
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (const v of p.vertices) {
-        if (v.x < x0) x0 = v.x;
-        if (v.y < y0) y0 = v.y;
-        if (v.x > x1) x1 = v.x;
-        if (v.y > y1) y1 = v.y;
-      }
-      boxes.push({ p, x0, y0, x1, y1, cities: this.cities.filter(c => c.provinceId === p.id) });
-    }
-
-    boxes.reverse();
-    for (let gy = 0; gy < res; gy++) {
-      const y = (gy + 0.5) / res;
-      for (let gx = 0; gx < res; gx++) {
-        const x = (gx + 0.5) / res;
-        for (const box of boxes) {
-          if (x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) continue;
-          if (!pointInPolygon({ x, y }, box.p.vertices)) continue;
-
-          if (!box.cities.length) {
-            mask[gy * res + gx] =
-              box.p.owner === this.playerId ? 1 :
-              box.p.owner === this.aiId ? 2 : 0;
-            break;
-          }
-
-          let nearest = null;
-          let nearestD2 = Infinity;
-          for (const city of box.cities) {
-            const dx = x - city.x, dy = y - city.y;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < nearestD2) {
-              nearestD2 = d2;
-              nearest = city;
-            }
-          }
-          mask[gy * res + gx] = nearest
-            ? nearest.owner === this.playerId ? 1 : nearest.owner === this.aiId ? 2 : 0
-            : 0;
-          break;
-        }
-      }
-    }
-    return mask;
-  }
-
   // ИЗМЕНЕНО: маска владельцев провинций на сетке res×res для визуальных
   // систем (клип территории в Renderer, мирный фронт в FrontlineSystem).
   // Значения: 0 — нет провинции/нейтрал, 1 — игрок, 2 — ИИ.
