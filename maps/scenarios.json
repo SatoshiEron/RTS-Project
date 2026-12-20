@@ -1,0 +1,41 @@
+[
+  {
+    "id": "erwonia-1954",
+    "name": "Эрвония, 1954",
+    "description": "Полная карта Эрвонии: 31 провинция",
+    "map": "maps/Эрвония 1954.json",
+    "image": "maps/Эрвония.png"
+  },
+  {
+    "id": "estlandia",
+    "name": "Эстляндия",
+    "description": "Классическая карта: 14 провинций",
+    "map": "maps/Estlandia.json"
+  },
+  {
+    "id": "baltic-w1",
+    "name": "Прибалтика W1",
+    "description": "Кампания в Прибалтике с рельефом",
+    "map": "maps/Прибалтика/W1.json",
+    "image": "maps/Прибалтика/world_map (6).png"
+  },
+  {
+    "id": "erwonia-original",
+    "name": "Война в Эрвонии",
+    "description": "Оригинальная историческая карта",
+    "map": "maps/Erwonian_War_Original_Map.json",
+    "image": "maps/Map_of_Great_Erwonian_War.jpeg"
+  },
+  {
+    "id": "prb",
+    "name": "Карта ПРБ",
+    "description": "Чистая карта без объектов: 5 провинций",
+    "map": "maps/Карта ПРБ без объектов.json"
+  },
+  {
+    "id": "pomorye",
+    "name": "Поморье",
+    "description": "Небольшая карта: 3 провинции",
+    "map": "maps/Поморье.json"
+  }
+]

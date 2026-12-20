@@ -1193,7 +1193,7 @@
   </div>
 
   <script type="module">
-    window.startGameFromMenu = function () {
+    function hideMenuOverlay() {
       const overlay = document.getElementById("menuOverlay");
       if (overlay) {
         overlay.style.transition = "opacity 0.4s ease";
@@ -1202,6 +1202,10 @@
           overlay.style.display = "none";
         }, 400);
       }
+    }
+
+    window.startGameFromMenu = function () {
+      hideMenuOverlay();
       console.log("▶ Меню скрыто, игра начинается");
     };
 
@@ -1299,76 +1303,125 @@
       if (!file) return;
 
       try {
-        if (animationFrameId !== null) {
-          cancelAnimationFrame(animationFrameId);
-          animationFrameId = null;
-          lastFrameTime = null;
-        }
-
-        const text = await file.text();
-        const world = JSON.parse(text);
-
-        game = new GameState(world);
-        window.game = game;   // ИЗМЕНЕНО: отладка из консоли
-
-        // ИЗМЕНЕНО: построить граф дорог для призыва.
-        game.buildRoadGraph();
-
-        updateSpeedControls();
-        updateDiplomacyPanel();
-
-        camera = new Camera(canvas);
-        camera.centerOnWorld();
-
-        renderer = new Renderer(canvas, game, camera);
-        renderer.loadCitySprites('assets/icons/');
-        // Фикс: game.renderer объявлялся в GameState, но никогда не
-        // присваивался — вызовы game.renderer.markTerritoryDirty() молча
-        // пропускались. Теперь ссылка есть; заодно панели могут
-        // обращаться к renderer (галерея эмблем).
-        game.renderer = renderer;
-
-        if (pendingBackgroundImage) {
-          renderer.setBackgroundImage(pendingBackgroundImage);
-        }
-
-        cityPanel = new CityPanel(game);
-        unitPanel = new UnitPanel(game);
-        victoryPanel = new VictoryPanel(game);
-        game.victoryPanel = victoryPanel;
-        factionPanel = new FactionPanel(game);
-        // ИЗМЕНЕНО: инженерное меню (W+F) — тумблеры слоёв и параметры.
-        debugPanel = new DebugPanel(game, renderer);
-
-        input = new InputHandler(canvas, game, renderer, camera, cityPanel, unitPanel);
-        renderer.setInputHandler(input);
-
-        selectionManager = new SelectionManager(canvas, game, camera, renderer);
-
-        // Сначала — настройка драфта, потом сам драфт.
-        const cityProvincesCount = new Set(
-          game.cities.map(c => c.provinceId).filter(Boolean)
-        ).size;
-
-        if (cityProvincesCount < 2) {
-          infoPanel.textContent = `❌ Слишком мало провинций с городами (${cityProvincesCount})`;
-          return;
-        }
-
-        draftSetupSlider.min = 1;
-        draftSetupSlider.max = Math.max(1, Math.ceil(cityProvincesCount * 0.5));
-        draftSetupSlider.value = draftSetupSlider.max;
-        updateDraftSetupLabel();
-
-        infoPanel.textContent = `🎲 Настройка драфта`;
-        showDraftSetupOverlay();
-        loop();
-
+        const world = JSON.parse(await file.text());
+        await initWorld(world);
       } catch (err) {
         console.error("❌ Ошибка загрузки:", err);
         infoPanel.textContent = "❌ Ошибка: " + err.message;
       }
     });
+
+    // Инициализация мира (общая для ручной загрузки и выбора сценария в меню).
+    async function initWorld(world) {
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+        lastFrameTime = null;
+      }
+
+      game = new GameState(world);
+      window.game = game;   // ИЗМЕНЕНО: отладка из консоли
+
+      // ИЗМЕНЕНО: построить граф дорог для призыва.
+      game.buildRoadGraph();
+
+      updateSpeedControls();
+      updateDiplomacyPanel();
+
+      camera = new Camera(canvas);
+      camera.centerOnWorld();
+
+      renderer = new Renderer(canvas, game, camera);
+      renderer.loadCitySprites('assets/icons/');
+      // Фикс: game.renderer объявлялся в GameState, но никогда не
+      // присваивался — вызовы game.renderer.markTerritoryDirty() молча
+      // пропускались. Теперь ссылка есть; заодно панели могут
+      // обращаться к renderer (галерея эмблем).
+      game.renderer = renderer;
+
+      if (pendingBackgroundImage) {
+        renderer.setBackgroundImage(pendingBackgroundImage);
+      }
+
+      cityPanel = new CityPanel(game);
+      unitPanel = new UnitPanel(game);
+      victoryPanel = new VictoryPanel(game);
+      game.victoryPanel = victoryPanel;
+      factionPanel = new FactionPanel(game);
+      // ИЗМЕНЕНО: инженерное меню (W+F) — тумблеры слоёв и параметры.
+      debugPanel = new DebugPanel(game, renderer);
+
+      input = new InputHandler(canvas, game, renderer, camera, cityPanel, unitPanel);
+      renderer.setInputHandler(input);
+
+      selectionManager = new SelectionManager(canvas, game, camera, renderer);
+
+      // Сначала — настройка драфта, потом сам драфт.
+      const cityProvincesCount = new Set(
+        game.cities.map(c => c.provinceId).filter(Boolean)
+      ).size;
+
+      if (cityProvincesCount < 2) {
+        infoPanel.textContent = `❌ Слишком мало провинций с городами (${cityProvincesCount})`;
+        return false;
+      }
+
+      draftSetupSlider.min = 1;
+      draftSetupSlider.max = Math.max(1, Math.ceil(cityProvincesCount * 0.5));
+      draftSetupSlider.value = draftSetupSlider.max;
+      updateDraftSetupLabel();
+
+      infoPanel.textContent = `🎲 Настройка драфта`;
+      showDraftSetupOverlay();
+      loop();
+      return true;
+    }
+
+    function loadImage(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Не удалось загрузить изображение: " + url));
+        img.src = url;
+      });
+    }
+
+    // Выбор сценария из меню (maps/scenarios.json): скачивает JSON и PNG,
+    // инициализирует мир и скрывает меню. При ошибке меню остаётся открытым.
+    window.startScenario = async function (scenario) {
+      try {
+        const resp = await fetch(scenario.map);
+        if (!resp.ok) throw new Error("HTTP " + resp.status + " для " + scenario.map);
+        const world = await resp.json();
+
+        pendingBackgroundImage = null;
+        if (scenario.image) {
+          pendingBackgroundImage = await loadImage(scenario.image);
+        }
+
+        const ok = await initWorld(world);
+        if (!ok) throw new Error("В карте слишком мало провинций с городами");
+
+        hideMenuOverlay();
+        console.log(`🗺️ Сценарий «${scenario.name}» загружен`);
+      } catch (err) {
+        console.error("❌ Ошибка загрузки сценария:", err);
+        infoPanel.textContent = "❌ Ошибка: " + err.message;
+        throw err; // меню покажет ошибку в экране выбора
+      }
+    };
+
+    // Fallback: menu.html открыт в отдельной вкладке и передал сценарий сюда.
+    (function consumePendingScenario() {
+      try {
+        const raw = sessionStorage.getItem("pendingScenario");
+        if (!raw) return;
+        sessionStorage.removeItem("pendingScenario");
+        window.startScenario(JSON.parse(raw)).catch((err) => {
+          console.error("❌ pendingScenario:", err);
+        });
+      } catch (_) { /* битая запись — игнорируем */ }
+    })();
 
     imageLoader.addEventListener("change", async (e) => {
       const file = e.target.files[0];
