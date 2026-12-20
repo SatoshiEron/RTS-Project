@@ -478,6 +478,10 @@ export default class InputHandler {
   }
 
   selectUnit(unit, openPanel = true) {
+    if (this.game.canControlOwner && !this.game.canControlOwner(unit.owner)) {
+      return;
+    }
+
     this.game.selectedUnit = unit;
     this.game.selectedPoint = null;
     this.game.selectedCity = null;
