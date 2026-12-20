@@ -236,11 +236,13 @@ export default class GameState {
         !this.isAtWar(unit.owner, targetOwner)
       ) {
         const currentProv = this.getProvinceAt(unit.x, unit.y);
-        const currentOwner = currentProv ? (currentProv.owner || 0) : 0;
-        const isCurrentlyInForeign =
-          currentOwner !== 0 && currentOwner !== unit.owner;
 
-        if (!isCurrentlyInForeign) {
+        // В мирное время чужая провинция непроходима.
+        // Исключение: юнит уже находится внутри именно этой провинции —
+        // ему разрешено перемещаться внутри неё, чтобы он мог выбраться
+        // обратно на нейтральную или собственную территорию. Переход
+        // в соседнюю чужую провинцию запрещён.
+        if (currentProv !== province) {
           return false;
         }
       }
