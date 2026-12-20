@@ -1452,6 +1452,9 @@ export default class GameState {
   canAffordBuilding(buildingId, target) {
     const b = BUILDINGS[buildingId];
     if (!b) return { ok: false, reason: 'no_such_building' };
+    if (target && !this.canControlOwner(target.owner)) {
+      return { ok: false, reason: 'not_controlled' };
+    }
 
     const isCity = !!(target && typeof target.level === 'number' && target.maxHp);
 
@@ -1573,6 +1576,10 @@ export default class GameState {
   // ИЗМЕНЕНО (Шаг 2): canAffordAction с учётом manpower.
   // ============================================================
   canAffordAction(city, action, type = 'infantry') {
+    if (!city || !this.canControlOwner(city.owner)) {
+      return { ok: false, reason: 'not_controlled' };
+    }
+
     const cost = this.getActionCost(city, action, type);
 
     // Единая казна: всегда золото фракции.
@@ -1672,7 +1679,7 @@ export default class GameState {
   // ИЗМЕНЕНО (Шаг 2): tryRecruitUnit — атомарно с manpower.
   // ============================================================
   tryRecruitUnit(city, type = 'infantry') {
-    if (!city || city.owner === 0) {
+    if (!city || city.owner === 0 || !this.canControlOwner(city.owner)) {
       return { ok: false, reason: 'city_not_owned' };
     }
     if (!this.canCityRecruitType(city, type)) {
@@ -2183,7 +2190,9 @@ export default class GameState {
       this.updateMobilization(this.aiId);
     }
 
-    this.ai.update(dt);
+    if (!this.cheats.controlBothSides) {
+      this.ai.update(dt);
+    }
 
     for (const unit of this.units) {
       unit.update(dt, this);
