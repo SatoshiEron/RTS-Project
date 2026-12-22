@@ -58,6 +58,9 @@ const CFG = {
 
   chaikinIterations: 2,
 
+  // Гистерезис выбора диагонали в седловых ячейках Marching Squares.
+  saddleHysteresis: 0.02,
+
   // Радиус вокруг fighting-юнита, где контур рисуется ярче/толще.
   hotRadius: 0.04,
 };
@@ -77,6 +80,12 @@ export default class FrontlineSystem {
     this._rawA = new Float32Array(size);
     this._sP = new Float32Array(size);
     this._sA = new Float32Array(size);
+    // Отдельное поле фактического контроля: только влияние армий,
+    // без городских якорей и мирных государственных границ.
+    this.controlP = new Float32Array(size);
+    this.controlA = new Float32Array(size);
+    this._unitRawP = new Float32Array(size);
+    this._unitRawA = new Float32Array(size);
     this._primed = false;
 
     // Кэш поля городов-якорей: города статичны, пересчёт только при
@@ -96,6 +105,9 @@ export default class FrontlineSystem {
     // Рабочие буферы контура.
     this._D = new Float32Array(size);
     this._active = new Uint8Array(size);
+    // Предыдущий выбор диагонали для каждой ячейки Marching Squares:
+    // -1 = отрицательное среднее, 1 = положительное, 0 = ещё не выбрано.
+    this._saddleChoices = new Int8Array(size);
 
     // Буферы склейки контура: точка пересечения живёт на ребре сетки,
     // id ребра — целое (горизонтальное: j*N+i, вертикальное: N*N+j*N+i).
@@ -119,6 +131,9 @@ export default class FrontlineSystem {
 
     // Результат для Renderer: массив полилиний [{x, y, hot}, ...] в world-координатах.
     this.contours = [];
+    this._prevContours = [];
+    this._nextContours = [];
+    this._contourFrom = 0;
 
     // Метрики (фаза 1 дизайна — в консоль).
     this.lastMs = 0;
@@ -139,6 +154,8 @@ export default class FrontlineSystem {
   _recalc() {
     const t0 = performance.now();
     const g = this.game;
+    const provinces = g.map.provinces || [];
+    this._ensureProvinceMask(provinces);
 
     let sources = 0;
 
@@ -158,6 +175,16 @@ export default class FrontlineSystem {
     }
     this._rawP.set(this._cityP);
     this._rawA.set(this._cityA);
+    // Базовый контроль задаётся политическим владельцем провинции.
+    // Армии не создают контроль с нуля на всю площадь: они добавляют
+    // локальное давление поверх этой основы.
+    const ownerMask = g.computeOwnerMask(this.N);
+    this._unitRawP.fill(0);
+    this._unitRawA.fill(0);
+    for (let i = 0; i < ownerMask.length; i++) {
+      if (ownerMask[i] === 1) this._unitRawP[i] = 0.55;
+      else if (ownerMask[i] === 2) this._unitRawA[i] = 0.55;
+    }
     sources += g.cities.length;
 
     // --- Мир ↔ война: в мирное время фронт совпадает с госграницей ---
@@ -187,7 +214,22 @@ export default class FrontlineSystem {
       const strength = u.maxMen > 0 ? Math.max(0.15, u.men / u.maxMen) : 1;
       const W = (this.cfg.baseW[u.type] ?? 1.0) * strength;
 
-      this._addSource(isP ? this._rawP : this._rawA, u.x, u.y, W, this.cfg.unitR);
+      // Контроль строго локален: армия влияет только на провинцию,
+      // в которой физически находится. Радиус масштабируется от размера провинции.
+      const province = g.getProvinceAt(u.x, u.y);
+      if (!province) continue;
+      const provinceIndex = provinces.indexOf(province);
+      if (provinceIndex < 0) continue;
+      // Локальное давление ограничено собственной провинцией.
+      // Радиус зависит от её размера, а сила — от типа и живой численности.
+      // Один юнит способен создать небольшой выступ, но не перекрасить
+      // всю провинцию: для этого потребуется накопленное давление нескольких частей.
+      const radius = this._provinceRadii[provinceIndex] || this.cfg.unitR;
+      const pressure = 0.82 * W * (u.state === 'fighting' ? 1.15 : 1);
+      this._addSource(
+        isP ? this._unitRawP : this._unitRawA,
+        u.x, u.y, pressure, radius, provinceIndex
+      );
       sources++;
     }
 
@@ -195,17 +237,26 @@ export default class FrontlineSystem {
     if (!this._primed) {
       this._sP.set(this._rawP);
       this._sA.set(this._rawA);
+      this.controlP.set(this._unitRawP);
+      this.controlA.set(this._unitRawA);
       this._primed = true;
     } else {
       const L = this.cfg.lerp;
       const sP = this._sP, sA = this._sA, rP = this._rawP, rA = this._rawA;
+      const cp = this.controlP, ca = this.controlA;
+      const urp = this._unitRawP, ura = this._unitRawA;
       for (let i = 0; i < sP.length; i++) {
         sP[i] += (rP[i] - sP[i]) * L;
         sA[i] += (rA[i] - sA[i]) * L;
+        cp[i] += (urp[i] - cp[i]) * L;
+        ca[i] += (ura[i] - ca[i]) * L;
       }
     }
 
-    this.contours = this._extractContours();
+    this._prevContours = this.contours;
+    this._nextContours = this._extractContours();
+    this._contourFrom = performance.now();
+    this.contours = this._nextContours;
 
     // --- Метрики ---
     this.lastMs = performance.now() - t0;
@@ -218,8 +269,100 @@ export default class FrontlineSystem {
     }
   }
 
-  // Вклад одного источника I(d) = W·exp(-d/R) в окне отсечки.
-  _addSource(field, x, y, W, R) {
+  // Возвращает плавно интерполированный контур между двумя последними пересчётами.
+  // При изменении топологии безопасно переключается на следующий контур без интерполяции.
+  getInterpolatedContours(now = performance.now()) {
+    const prev = this._prevContours;
+    const next = this._nextContours;
+    if (!prev || !next || prev.length !== next.length) return next || this.contours;
+
+    for (let i = 0; i < next.length; i++) {
+      if (!prev[i] || prev[i].length !== next[i].length) return next;
+    }
+
+    const duration = Math.max(1, this.cfg.recalcInterval * 1000);
+    const t = Math.max(0, Math.min(1, (now - this._contourFrom) / duration));
+    if (t >= 1) return next;
+
+    const result = new Array(next.length);
+    for (let i = 0; i < next.length; i++) {
+      const prevLine = prev[i];
+      const nextLine = next[i];
+      const line = new Array(nextLine.length);
+      for (let j = 0; j < nextLine.length; j++) {
+        const a = prevLine[j];
+        const b = nextLine[j];
+        line[j] = {
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+          hot: b.hot,
+          ...(b.closed ? { closed: true } : {}),
+        };
+      }
+      result[i] = line;
+    }
+    return result;
+  }
+
+  // Строит локальную маску провинций на той же сетке, что и поле контроля.
+  // Маска кэшируется: геометрия карты статична во время партии.
+  _ensureProvinceMask(provinces) {
+    const key = provinces.map(p =>
+      (p.vertices || []).map(v => v.x + ',' + v.y).join(';')
+    ).join('|');
+    if (this._provinceMask && this._provinceCacheKey === key) return;
+
+    const N = this.N;
+    const mask = new Uint16Array(N * N);
+    const radii = new Float32Array(provinces.length);
+    const boxes = [];
+
+    for (let i = 0; i < provinces.length; i++) {
+      const vertices = provinces[i].vertices;
+      if (!vertices || vertices.length < 3) continue;
+      let minX = 1, minY = 1, maxX = 0, maxY = 0;
+      for (const v of vertices) {
+        minX = Math.min(minX, v.x); minY = Math.min(minY, v.y);
+        maxX = Math.max(maxX, v.x); maxY = Math.max(maxY, v.y);
+      }
+      const span = Math.max(maxX - minX, maxY - minY);
+      // Радиус заметного влияния — небольшая доля размера провинции.
+      // Это не позволяет одному юниту мгновенно перетянуть крупную область.
+      radii[i] = Math.max(0.003, Math.min(0.025, span * 0.08));
+      boxes.push({ index: i, vertices, minX, minY, maxX, maxY });
+    }
+
+    // Поздние полигоны имеют приоритет — как в GameState.getProvinceAt().
+    boxes.reverse();
+    for (let y = 0; y < N; y++) {
+      const wy = (y + 0.5) / N;
+      for (let x = 0; x < N; x++) {
+        const wx = (x + 0.5) / N;
+        for (const b of boxes) {
+          if (wx < b.minX || wx > b.maxX || wy < b.minY || wy > b.maxY) continue;
+          let inside = false;
+          const v = b.vertices;
+          for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
+            if ((v[i].y > wy) !== (v[j].y > wy) &&
+                wx < (v[j].x - v[i].x) * (wy - v[i].y) / (v[j].y - v[i].y) + v[i].x) {
+              inside = !inside;
+            }
+          }
+          if (inside) {
+            mask[y * N + x] = b.index + 1;
+            break;
+          }
+        }
+      }
+    }
+
+    this._provinceMask = mask;
+    this._provinceRadii = radii;
+    this._provinceCacheKey = key;
+  }
+
+  // Вклад источника только внутри его провинции.
+  _addSource(field, x, y, W, R, provinceIndex = -1) {
     const N = this.N;
     const cut = this.cfg.cutoffK * R;
 
@@ -248,8 +391,9 @@ export default class FrontlineSystem {
       const xi1 = Math.min(x1, Math.floor(gx + dxMax));
       const row = j * N;
       for (let i = xi0; i <= xi1; i++) {
+        if (provinceIndex >= 0 && this._provinceMask[row + i] !== provinceIndex + 1) continue;
         const dx = i - gx;
-        const f = (dx * dx + dy2) * invGr2; // нормированная d², < 1 по построению
+        const f = (dx * dx + dy2) * invGr2;
         field[row + i] += W * tbl[(f * 255) | 0];
       }
     }
@@ -299,27 +443,36 @@ export default class FrontlineSystem {
     }
   }
 
+  // Выбор диагонали для седловой ячейки с гистерезисом.
+  _getSaddleChoice(cellIndex, mean) {
+    const choices = this._saddleChoices;
+    const previous = choices[cellIndex];
+    if (previous === 0) {
+      choices[cellIndex] = mean > 0 ? 1 : -1;
+    } else if (mean > this.cfg.saddleHysteresis) {
+      choices[cellIndex] = 1;
+    } else if (mean < -this.cfg.saddleHysteresis) {
+      choices[cellIndex] = -1;
+    }
+    return choices[cellIndex];
+  }
+
   // Контур D=0 по сглаженным полям: Marching Squares → склейка → Chaikin.
   _extractContours() {
     const N = this.N;
-    const P = this._sP, A = this._sA;
+    // Военная линия строится по тому же полю армейского контроля,
+    // которое использует Renderer для цветовой заливки. В мирное время
+    // политическая граница рисуется отдельным слоем Renderer.
+    const P = this.controlP, A = this.controlA;
     const D = this._D, active = this._active;
 
     const presence = this.cfg.presenceThreshold;
     const floor = this.cfg.contestFloor;
 
-    // Смесь «мир/война»: w=0 — чистая госграница провинций,
-    // w=1 — чистое поле армий; переход плавный за счёт _warSmooth.
-    const w = this._warSmooth === null ? 1 : this._warSmooth;
-    const peace = 1 - w;
-    const bp = this._borderP, ba = this._borderA;
-
     for (let i = 0; i < N * N; i++) {
-      const p = w * P[i] + peace * bp[i];
-      const a = w * A[i] + peace * ba[i];
+      const p = P[i];
+      const a = A[i];
       D[i] = p - a;
-      // Линия живёт только там, где присутствуют ОБЕ стороны
-      // (в мирное время — вдоль размытой границы провинций).
       active[i] = Math.max(p, a) > presence && Math.min(p, a) > floor ? 1 : 0;
     }
 
@@ -364,8 +517,10 @@ export default class FrontlineSystem {
           case 2: edges.push(reg(idT, xT, yT), reg(idR, xR, yR)); break;
           case 3: edges.push(reg(idL, xL, yL), reg(idR, xR, yR)); break;
           case 4: edges.push(reg(idR, xR, yR), reg(idB, xB, yB)); break;
-          case 5: // седло: разрешение по знаку центра ячейки
-            if ((va + vb + vc + vd) / 4 > 0) {
+          case 5: { // седло: выбор диагонали с гистерезисом
+            const mean = (va + vb + vc + vd) / 4;
+            const choice = this._getSaddleChoice(ia, mean);
+            if (choice > 0) {
               edges.push(reg(idT, xT, yT), reg(idR, xR, yR));
               edges.push(reg(idL, xL, yL), reg(idB, xB, yB));
             } else {
@@ -373,12 +528,15 @@ export default class FrontlineSystem {
               edges.push(reg(idR, xR, yR), reg(idB, xB, yB));
             }
             break;
+          }
           case 6: edges.push(reg(idT, xT, yT), reg(idB, xB, yB)); break;
           case 7: edges.push(reg(idL, xL, yL), reg(idB, xB, yB)); break;
           case 8: edges.push(reg(idL, xL, yL), reg(idB, xB, yB)); break;
           case 9: edges.push(reg(idT, xT, yT), reg(idB, xB, yB)); break;
-          case 10: // седло
-            if ((va + vb + vc + vd) / 4 > 0) {
+          case 10: { // седло: выбор диагонали с гистерезисом
+            const mean = (va + vb + vc + vd) / 4;
+            const choice = this._getSaddleChoice(ia, mean);
+            if (choice > 0) {
               edges.push(reg(idL, xL, yL), reg(idT, xT, yT));
               edges.push(reg(idR, xR, yR), reg(idB, xB, yB));
             } else {
@@ -386,6 +544,7 @@ export default class FrontlineSystem {
               edges.push(reg(idL, xL, yL), reg(idB, xB, yB));
             }
             break;
+          }
           case 11: edges.push(reg(idR, xR, yR), reg(idB, xB, yB)); break;
           case 12: edges.push(reg(idL, xL, yL), reg(idR, xR, yR)); break;
           case 13: edges.push(reg(idT, xT, yT), reg(idR, xR, yR)); break;

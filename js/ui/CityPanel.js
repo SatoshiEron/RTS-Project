@@ -142,7 +142,9 @@ export default class CityPanel {
     }
 
     const garrison = city.garrison || 0;
-    const isPlayerCity = city.owner === this.game.playerId;
+    const isPlayerCity = this.game.canControlOwner
+      ? this.game.canControlOwner(city.owner)
+      : city.owner === this.game.playerId;
 
     // ИЗМЕНЕНО (Шаг 1): рабочая сила города.
     const manpower = Math.floor(city.manpower || 0);
@@ -434,11 +436,11 @@ export default class CityPanel {
               const buttons = [];
 
               // Если политика 'city' — предложить переключить на 'center'.
-              if (result.policy === 'city' && this.game.playerId === city.owner) {
+              if (result.policy === 'city' && this.game.canControlOwner(city.owner)) {
                 buttons.push({
                   label: '🏛️ Переключить на призыв от центра',
                   onClick: () => {
-                    this.game.setDraftPolicy(this.game.playerId, 'center');
+                    this.game.setDraftPolicy(city.owner, 'center');
                     this.render(city);
                     this.showNotification('🏛️ Призыв переключён на центр.', []);
                   },
@@ -513,7 +515,9 @@ export default class CityPanel {
     if (prov.owner === game.playerId) { ownerName = "👤 Игрок"; ownerClass = "player"; }
     else if (prov.owner === game.aiId) { ownerName = "🤖 ИИ"; ownerClass = "ai"; }
 
-    const isPlayerProv = prov.owner === game.playerId;
+    const isPlayerProv = game.canControlOwner
+      ? game.canControlOwner(prov.owner)
+      : prov.owner === game.playerId;
 
     const resources = Array.isArray(prov.resources) ? prov.resources : [];
     const resourceLabel = resources.includes('ore') && resources.includes('fertile')

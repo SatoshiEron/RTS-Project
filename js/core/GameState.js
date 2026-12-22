@@ -81,6 +81,12 @@ export default class GameState {
     this.playerGold = 100;
     this.aiGold = 100;
 
+    // Тестовые читы. По умолчанию всегда выключены.
+    this.cheats = {
+      controlBothSides: false,
+      infiniteResources: false,
+    };
+
     // ИЗМЕНЕНО: ресурсы фракций (общий пул).
     // Пока только накопление и отображение, без трат.
     this.playerOre = 0;
@@ -201,6 +207,11 @@ export default class GameState {
     return this.diplomacy.getRelation(factionA, factionB);
   }
 
+  canControlOwner(ownerId) {
+    return ownerId === this.playerId ||
+      (this.cheats.controlBothSides && ownerId === this.aiId);
+  }
+
   // ===== GRID =====
 
   loadGrid(gridData) {
@@ -236,11 +247,13 @@ export default class GameState {
         !this.isAtWar(unit.owner, targetOwner)
       ) {
         const currentProv = this.getProvinceAt(unit.x, unit.y);
-        const currentOwner = currentProv ? (currentProv.owner || 0) : 0;
-        const isCurrentlyInForeign =
-          currentOwner !== 0 && currentOwner !== unit.owner;
 
-        if (!isCurrentlyInForeign) {
+        // В мирное время чужая провинция непроходима.
+        // Исключение: юнит уже находится внутри именно этой провинции —
+        // ему разрешено перемещаться внутри неё, чтобы он мог выбраться
+        // обратно на нейтральную или собственную территорию. Переход
+        // в соседнюю чужую провинцию запрещён.
+        if (currentProv !== province) {
           return false;
         }
       }
@@ -1129,7 +1142,16 @@ export default class GameState {
 
     if (city.provinceId) {
       const prov = this.provincesById.get(city.provinceId);
-      if (prov) prov.owner = unit.owner;
+      if (prov) {
+        // Провинция переходит к фракции только после захвата ВСЕХ её городов.
+        // До этого города могут принадлежать разным сторонам, а провинция
+        // сохраняет прежнего политического владельца.
+        const provinceCities = this.cities.filter(c => c.provinceId === city.provinceId);
+        if (provinceCities.length > 0 &&
+            provinceCities.every(c => c.owner === unit.owner)) {
+          prov.owner = unit.owner;
+        }
+      }
     }
 
     if (this.renderer && this.renderer.markTerritoryDirty) {
@@ -1439,6 +1461,9 @@ export default class GameState {
   canAffordBuilding(buildingId, target) {
     const b = BUILDINGS[buildingId];
     if (!b) return { ok: false, reason: 'no_such_building' };
+    if (target && !this.canControlOwner(target.owner)) {
+      return { ok: false, reason: 'not_controlled' };
+    }
 
     const isCity = !!(target && typeof target.level === 'number' && target.maxHp);
 
@@ -1450,7 +1475,7 @@ export default class GameState {
         return { ok: false, reason: 'no_slots' };
       }
       const gold = target.owner === this.playerId ? this.playerGold : this.aiGold;
-      if (gold < b.cost) return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
+      if (!this.cheats.infiniteResources && gold < b.cost) return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
       return { ok: true, cost: b.cost };
     }
 
@@ -1465,7 +1490,7 @@ export default class GameState {
       return { ok: false, reason: 'no_resource', requires: b.requires };
     }
     const gold = target.owner === this.playerId ? this.playerGold : this.aiGold;
-    if (gold < b.cost) return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
+    if (!this.cheats.infiniteResources && gold < b.cost) return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
     return { ok: true, cost: b.cost };
   }
 
@@ -1476,10 +1501,12 @@ export default class GameState {
     const b = BUILDINGS[buildingId];
 
     // Списание из единой казны владельца.
-    if (target.owner === this.playerId) {
-      this.playerGold -= b.cost;
-    } else {
-      this.aiGold -= b.cost;
+    if (!this.cheats.infiniteResources) {
+      if (target.owner === this.playerId) {
+        this.playerGold -= b.cost;
+      } else {
+        this.aiGold -= b.cost;
+      }
     }
 
     target.buildings.push(buildingId);
@@ -1558,18 +1585,22 @@ export default class GameState {
   // ИЗМЕНЕНО (Шаг 2): canAffordAction с учётом manpower.
   // ============================================================
   canAffordAction(city, action, type = 'infantry') {
+    if (!city || !this.canControlOwner(city.owner)) {
+      return { ok: false, reason: 'not_controlled' };
+    }
+
     const cost = this.getActionCost(city, action, type);
 
     // Единая казна: всегда золото фракции.
     const goldBudget =
       city.owner === this.playerId ? this.playerGold : this.aiGold;
 
-    const goldOk = goldBudget >= (cost.gold || 0);
+    const goldOk = this.cheats.infiniteResources || goldBudget >= (cost.gold || 0);
 
     let manpowerOk = true;
     let manpowerPlan = null;
 
-    if (action === 'recruit' && cost.manpower > 0) {
+    if (!this.cheats.infiniteResources && action === 'recruit' && cost.manpower > 0) {
       if (BALANCE.MANPOWER_SYSTEM === 'reserve') {
         // ИЗМЕНЕНО: призыв из пула резервистов (v2).
         const eco = this.getFactionEconomy(city.owner);
@@ -1600,13 +1631,18 @@ export default class GameState {
     const { cost } = check;
 
     // Единая казна: списание только с золота фракции.
-    if (city.owner === this.playerId) {
-      this.playerGold -= cost;
-    } else if (city.owner === this.aiId) {
-      this.aiGold -= cost;
+    if (!this.cheats.infiniteResources) {
+      if (city.owner === this.playerId) {
+        this.playerGold -= cost;
+      } else if (city.owner === this.aiId) {
+        this.aiGold -= cost;
+      }
     }
 
-    return { ok: true, cost, source: 'center', budget: check.budget - cost };
+    return {
+      ok: true, cost, source: 'center',
+      budget: this.cheats.infiniteResources ? check.budget : check.budget - cost,
+    };
   }
 
   canAffordResources(factionId, costs) {
@@ -1618,18 +1654,21 @@ export default class GameState {
     const haveGoods = factionId === this.playerId ? this.playerGoods : this.aiGoods;
     const haveFood = factionId === this.playerId ? this.playerFood : this.aiFood;
 
-    const missing = {
+    const missing = this.cheats.infiniteResources ? { ore: 0, goods: 0, food: 0 } : {
       ore: Math.max(0, ore - haveOre),
       goods: Math.max(0, goods - haveGoods),
       food: Math.max(0, food - haveFood),
     };
 
-    const ok = missing.ore === 0 && missing.goods === 0 && missing.food === 0;
+    const ok = this.cheats.infiniteResources ||
+      (missing.ore === 0 && missing.goods === 0 && missing.food === 0);
 
     return { ok, missing, have: { ore: haveOre, goods: haveGoods, food: haveFood } };
   }
 
   spendResources(factionId, costs) {
+    if (this.cheats.infiniteResources) return;
+
     const ore = costs.ore || 0;
     const goods = costs.goods || 0;
     const food = costs.food || 0;
@@ -1649,7 +1688,7 @@ export default class GameState {
   // ИЗМЕНЕНО (Шаг 2): tryRecruitUnit — атомарно с manpower.
   // ============================================================
   tryRecruitUnit(city, type = 'infantry') {
-    if (!city || city.owner === 0) {
+    if (!city || city.owner === 0 || !this.canControlOwner(city.owner)) {
       return { ok: false, reason: 'city_not_owned' };
     }
     if (!this.canCityRecruitType(city, type)) {
@@ -1662,7 +1701,7 @@ export default class GameState {
     const oreCost = stats.oreCost || 0;
     const goodsCost = stats.goodsCost || 0;
     const foodCost = stats.foodCost || 0;
-    const manpowerNeed = this.getRecruitManpower(type);
+    const manpowerNeed = this.cheats.infiniteResources ? 0 : this.getRecruitManpower(type);
 
     // 1. Проверка ресурсов (ore/goods/food).
     const resCheck = this.canAffordResources(city.owner, {
@@ -1691,7 +1730,7 @@ export default class GameState {
           cost: stats.cost,
         };
       }
-    } else {
+    } else if (!this.cheats.infiniteResources) {
       // Ветка 'local' — прежний план списания по городам.
       draftPlan = this.planDraft(city, manpowerNeed);
       if (!draftPlan) {
@@ -1716,13 +1755,15 @@ export default class GameState {
     });
 
     // 5. Списание людей.
-    if (isReserve) {
-      // ИЗМЕНЕНО: призыв из пула резервистов (v2).
-      const eco = this.getFactionEconomy(city.owner);
-      eco.reservePool -= manpowerNeed * 100;
-    } else {
-      // Ветка 'local' — списание по плану по городам.
-      this.applyDraftPlan(draftPlan);
+    if (!this.cheats.infiniteResources) {
+      if (isReserve) {
+        // ИЗМЕНЕНО: призыв из пула резервистов (v2).
+        const eco = this.getFactionEconomy(city.owner);
+        eco.reservePool -= manpowerNeed * 100;
+      } else {
+        // Ветка 'local' — списание по плану по городам.
+        this.applyDraftPlan(draftPlan);
+      }
     }
 
     // 6. Создание юнита.
@@ -1916,11 +1957,13 @@ export default class GameState {
       (u) => u.owner === this.aiId && u.isAlive()
     );
 
-    this.playerGold -= playerUnits.length * TICK;
-    this.aiGold -= aiUnits.length * TICK;
+    if (!this.cheats.infiniteResources) {
+      this.playerGold -= playerUnits.length * TICK;
+      this.aiGold -= aiUnits.length * TICK;
 
-    if (this.playerGold < 0) this.playerGold = 0;
-    if (this.aiGold < 0) this.aiGold = 0;
+      if (this.playerGold < 0) this.playerGold = 0;
+      if (this.aiGold < 0) this.aiGold = 0;
+    }
   }
 
   // ============================================================
@@ -2083,9 +2126,11 @@ export default class GameState {
     const minY = Math.min(y1, y2);
     const maxY = Math.max(y1, y2);
 
+    let selectionOwner = null;
     for (const unit of this.units) {
       if (!unit.isAlive()) continue;
-      if (unit.owner !== this.playerId) continue;
+      if (!this.canControlOwner(unit.owner)) continue;
+      if (selectionOwner !== null && unit.owner !== selectionOwner) continue;
 
       if (
         unit.x >= minX &&
@@ -2093,6 +2138,7 @@ export default class GameState {
         unit.y >= minY &&
         unit.y <= maxY
       ) {
+        if (selectionOwner === null) selectionOwner = unit.owner;
         this.selectedUnits.push(unit);
       }
     }
@@ -2153,7 +2199,9 @@ export default class GameState {
       this.updateMobilization(this.aiId);
     }
 
-    this.ai.update(dt);
+    if (!this.cheats.controlBothSides) {
+      this.ai.update(dt);
+    }
 
     for (const unit of this.units) {
       unit.update(dt, this);

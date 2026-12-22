@@ -135,6 +135,153 @@
       letter-spacing: 1px;
     }
 
+    /* ===== ВЫБОР СЦЕНАРИЯ ===== */
+    #scenarioPanel {
+      display: none;
+      position: relative;
+      z-index: 1;
+      background: rgba(10, 15, 30, 0.65);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 28px;
+      padding: 28px 32px;
+      width: min(560px, 92vw);
+      max-height: 84vh;
+      color: #e0e6f5;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8);
+    }
+
+    #scenarioPanel.visible {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .scenario-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .scenario-title {
+      flex: 1;
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .scenario-back {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #8892b0;
+      border-radius: 10px;
+      padding: 6px 12px;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+
+    .scenario-back:hover {
+      color: #e0e6f5;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    #scenarioList {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+    }
+
+    #scenarioList::-webkit-scrollbar {
+      width: 6px;
+    }
+    #scenarioList::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+    }
+
+    .scenario-card {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 14px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s;
+      font-family: inherit;
+      color: inherit;
+    }
+
+    .scenario-card:hover {
+      background: rgba(74, 158, 255, 0.1);
+      border-color: rgba(74, 158, 255, 0.3);
+      transform: translateX(3px);
+    }
+
+    .scenario-thumb {
+      width: 84px;
+      height: 60px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #1a2233;
+      flex-shrink: 0;
+    }
+
+    .scenario-thumb.placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+    }
+
+    .scenario-name {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+
+    .scenario-desc {
+      font-size: 12px;
+      color: #8892b0;
+    }
+
+    #scenarioError {
+      display: none;
+      margin-top: 12px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(255, 80, 80, 0.12);
+      color: #ff8888;
+      font-size: 13px;
+    }
+
+    .scenario-manual {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      text-align: center;
+    }
+
+    .scenario-manual button {
+      background: none;
+      border: none;
+      color: #667799;
+      font-size: 13px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .scenario-manual button:hover {
+      color: #4a9eff;
+    }
+
     #loadingOverlay {
       display: none;
       position: fixed;
@@ -195,6 +342,18 @@
     <button class="menu-btn danger" id="btnExit">✕ Выход</button>
 
     <div id="version">v0.1.0 Alpha</div>
+  </div>
+
+  <div id="scenarioPanel">
+    <div class="scenario-header">
+      <button class="scenario-back" id="btnScenarioBack">← Назад</button>
+      <div class="scenario-title">Выбор сценария</div>
+    </div>
+    <div id="scenarioList"></div>
+    <div id="scenarioError"></div>
+    <div class="scenario-manual">
+      <button id="btnManualFiles">📂 Открыть JSON / PNG вручную…</button>
+    </div>
   </div>
 
   <script>
@@ -331,23 +490,121 @@
 
     const loadingOverlay = document.getElementById('loadingOverlay');
     const loadingText = document.getElementById('loadingText');
+    const menuPanel = document.getElementById('menuPanel');
+    const scenarioPanel = document.getElementById('scenarioPanel');
+    const scenarioList = document.getElementById('scenarioList');
+    const scenarioError = document.getElementById('scenarioError');
 
-    // ИЗМЕНЕНО: «Новая игра» скрывает меню через родителя (если в iframe),
-    // иначе переходит на index.html (если menu.html открыт напрямую).
-    document.getElementById('btnNewGame').addEventListener('click', () => {
-      if (window.parent && window.parent !== window &&
-          typeof window.parent.startGameFromMenu === 'function') {
-        // Внутри iframe — просто скрываем оверлей меню.
+    function hasGameParent(fnName) {
+      return window.parent && window.parent !== window &&
+        typeof window.parent[fnName] === 'function';
+    }
+
+    // «Новая игра» — экран выбора сценария из maps/scenarios.json.
+    document.getElementById('btnNewGame').addEventListener('click', async () => {
+      menuPanel.style.display = 'none';
+      scenarioPanel.classList.add('visible');
+      scenarioError.style.display = 'none';
+      await loadScenarios();
+    });
+
+    document.getElementById('btnScenarioBack').addEventListener('click', () => {
+      scenarioPanel.classList.remove('visible');
+      menuPanel.style.display = 'block';
+    });
+
+    // Ручной выбор JSON/PNG — прежний путь через файловый диалог игры.
+    document.getElementById('btnManualFiles').addEventListener('click', () => {
+      if (hasGameParent('startGameFromMenu')) {
         window.parent.startGameFromMenu();
       } else {
-        // Fallback: menu.html открыт напрямую.
-        loadingOverlay.classList.add('active');
-        loadingText.textContent = 'Загрузка карты...';
-        setTimeout(() => {
-          window.location.href = 'index.html';
-        }, 800);
+        window.location.href = 'index.html';
       }
     });
+
+    let scenariosCache = null;
+
+    async function loadScenarios() {
+      if (scenariosCache) {
+        renderScenarios(scenariosCache);
+        return;
+      }
+      scenarioList.innerHTML = '<div style="padding:16px;color:#8892b0">Загрузка списка сценариев…</div>';
+      try {
+        const resp = await fetch('maps/scenarios.json');
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        scenariosCache = await resp.json();
+        renderScenarios(scenariosCache);
+      } catch (err) {
+        scenarioList.innerHTML = '';
+        showScenarioError('Не удалось загрузить список сценариев: ' + err.message);
+      }
+    }
+
+    function renderScenarios(scenarios) {
+      scenarioList.innerHTML = '';
+      for (const sc of scenarios) {
+        const card = document.createElement('button');
+        card.className = 'scenario-card';
+
+        if (sc.image) {
+          const img = document.createElement('img');
+          img.className = 'scenario-thumb';
+          img.src = sc.image;
+          img.alt = '';
+          img.onerror = () => {
+            const ph = document.createElement('div');
+            ph.className = 'scenario-thumb placeholder';
+            ph.textContent = '🗺️';
+            img.replaceWith(ph);
+          };
+          card.appendChild(img);
+        } else {
+          const ph = document.createElement('div');
+          ph.className = 'scenario-thumb placeholder';
+          ph.textContent = '🗺️';
+          card.appendChild(ph);
+        }
+
+        const info = document.createElement('div');
+        const name = document.createElement('div');
+        name.className = 'scenario-name';
+        name.textContent = sc.name;
+        const desc = document.createElement('div');
+        desc.className = 'scenario-desc';
+        desc.textContent = sc.description || '';
+        info.appendChild(name);
+        info.appendChild(desc);
+        card.appendChild(info);
+
+        card.addEventListener('click', () => launchScenario(sc));
+        scenarioList.appendChild(card);
+      }
+    }
+
+    async function launchScenario(sc) {
+      scenarioError.style.display = 'none';
+      loadingOverlay.classList.add('active');
+      loadingText.textContent = 'Загрузка: ' + sc.name + '…';
+      try {
+        if (hasGameParent('startScenario')) {
+          // Игра сама скачает JSON/PNG, инициализирует мир и скроет меню.
+          await window.parent.startScenario(sc);
+        } else {
+          // menu.html открыт напрямую — передаём сценарий через sessionStorage.
+          sessionStorage.setItem('pendingScenario', JSON.stringify(sc));
+          window.location.href = 'index.html';
+        }
+      } catch (err) {
+        loadingOverlay.classList.remove('active');
+        showScenarioError('Ошибка загрузки «' + sc.name + '»: ' + err.message);
+      }
+    }
+
+    function showScenarioError(msg) {
+      scenarioError.textContent = msg;
+      scenarioError.style.display = 'block';
+    }
 
     document.getElementById('btnLoadGame').addEventListener('click', () => {
       loadingOverlay.classList.add('active');

@@ -6,6 +6,9 @@ export default class MilitaryAI {
   }
 
   update(threats) {
+    // В мирное время военные задачи не создаются.
+    if (!this.game.isAtWar(this.game.aiId, this.game.playerId)) return [];
+
     if (threats.length > 0) {
       return this.getDefendTasks(threats);
     }

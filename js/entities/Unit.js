@@ -225,6 +225,11 @@ export default class Unit {
     this.aiPriority = 0;
     this.movementCommandActive = false;
 
+    // Отмена задачи должна останавливать и уже построенный маршрут.
+    this.path = [];
+    this.targetX = this.x;
+    this.targetY = this.y;
+
     if (this.state !== "dead") {
       this.state = "idle";
     }
