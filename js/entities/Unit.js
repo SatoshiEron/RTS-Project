@@ -250,6 +250,10 @@ export default class Unit {
     this.aiTask = null;
     this.aiState = "idle";
     this.aiPriority = 0;
+
+    // Общая очистка AI-задач не должна отменять или завершать авиамиссию.
+    if (this.isAir) return;
+
     this.movementCommandActive = false;
 
     // Отмена задачи должна останавливать и уже построенный маршрут.
