@@ -246,7 +246,7 @@ export default class GameState {
     if (wx < 0 || wx > 1 || wy < 0 || wy > 1) return false;
 
     const home = this.getAircraftHome(unit);
-    if (!home) return false;
+    if (!home || home.owner !== unit.owner) return false;
 
     const range = this.getAircraftRange(unit);
     return Math.hypot(wx - home.x, wy - home.y) <= range + 1e-9;
@@ -2163,7 +2163,7 @@ export default class GameState {
 
     let selectionOwner = null;
     for (const unit of this.units) {
-      if (!unit.isAlive()) continue;
+      if (!unit.isAlive() || unit.isAir) continue;
       if (!this.canControlOwner(unit.owner)) continue;
       if (selectionOwner !== null && unit.owner !== selectionOwner) continue;
 
@@ -2336,7 +2336,9 @@ export default class GameState {
     }
 
     const nearbyUnits = this.getUnitsAt(wx, wy, UNIT_HIT_RADIUS).filter(
-      (u) => u.owner === this.playerId
+      (u) =>
+        u.owner === this.playerId &&
+        (!u.isAir || u.airTask?.type === 'parked')
     );
 
     if (nearbyUnits.length > 0) {
@@ -2380,7 +2382,11 @@ export default class GameState {
       const dx = u.x - x;
       const dy = u.y - y;
 
-      return Math.sqrt(dx * dx + dy * dy) <= radius && u.isAlive();
+      return (
+        Math.sqrt(dx * dx + dy * dy) <= radius &&
+        u.isAlive() &&
+        (!u.isAir || u.airTask?.type === 'parked')
+      );
     });
   }
 
