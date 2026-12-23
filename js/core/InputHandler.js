@@ -78,6 +78,14 @@ export default class InputHandler {
       }
 
       if (e.key === 'Escape') {
+        if (this.game.pendingAircraftMission) {
+          this.game.pendingAircraftMission = null;
+          const message = '✈️ Назначение разведывательной миссии отменено.';
+          console.log(message);
+          if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
+          return;
+        }
+
         // ИЗМЕНЕНО: закрываем пикер по Escape
         if (this.unitPicker) {
           this.hideUnitPicker();
