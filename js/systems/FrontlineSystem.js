@@ -204,7 +204,7 @@ export default class FrontlineSystem {
 
     // --- Источники: живые юниты обеих фракций ---
     for (const u of g.units) {
-      if (!u.isAlive()) continue;
+      if (u.isAir || !u.isAlive()) continue;
       const isP = u.owner === g.playerId;
       const isA = u.owner === g.aiId;
       if (!isP && !isA) continue;

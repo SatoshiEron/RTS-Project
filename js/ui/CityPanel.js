@@ -760,6 +760,7 @@ export default class CityPanel {
       armored: "🛡️",
       artillery: "💥",
       marines: "⚓",
+      aircraft: "✈️",
     };
     return icons[type] || "⚔️";
   }

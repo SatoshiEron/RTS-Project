@@ -58,7 +58,7 @@ export default class City {
   // ===== ГАРНИЗОН =====
 
   // ИЗМЕНЕНО: пересчёт юнитов гарнизона города.
-  // В гарнизон попадают только живые юниты владельца города,
+  // В гарнизон попадают только живые наземные юниты владельца города,
   // находящиеся в радиусе 0.02 от его координат.
   updateGarrison(units) {
     const GARRISON_RADIUS = 0.02;
@@ -70,7 +70,7 @@ export default class City {
     }
 
     this.garrison = units.filter((unit) => {
-      if (!unit) return false;
+      if (!unit || unit.isAir) return false;
 
       // ИЗМЕНЕНО: мёртвые юниты не учитываются.
       if (typeof unit.isAlive === "function" && !unit.isAlive()) {

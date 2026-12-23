@@ -36,6 +36,7 @@ export default class CombatSystem {
         // ИЗМЕНЕНО: защита от дубликатов юнитов в массиве
         if (a === b) continue;
         if (a.id === b.id) continue;
+        if (a.isAir || b.isAir) continue;
 
         if (a.owner === b.owner) continue;
         if (!a.isAlive() || !b.isAlive()) continue;
@@ -153,7 +154,7 @@ export default class CombatSystem {
     // ============================================================
 
     for (const unit of units) {
-      if (!unit.isAlive()) continue;
+      if (!unit.isAlive() || unit.isAir) continue;
 
       // ИЗМЕНЕНО: перебираем ВСЕ города, фильтруем внутри цикла.
       for (const city of this.game.cities) {
@@ -237,7 +238,7 @@ export default class CombatSystem {
     // ============================================================
 
     for (const unit of units) {
-      if (!unit.isAlive()) continue;
+      if (!unit.isAlive() || unit.isAir) continue;
 
       const provinces = this.game.map.provinces || [];
 

@@ -621,6 +621,8 @@ export default class Renderer {
       this.drawCity(city);
     }
 
+    this.drawAircraftRange();
+
     for (const unit of this.game.units || []) {
       this.drawUnit(unit);
     }
@@ -1634,6 +1636,34 @@ export default class Renderer {
     ctx.closePath();
   }
 
+  drawAircraftRange() {
+    const unit = this.game.selectedUnit;
+    if (!unit || !unit.isAir || !unit.isAlive()) return;
+
+    const home = this.game.getAircraftHome(unit);
+    const range = this.game.getAircraftRange(unit);
+    if (!home || range <= 0) return;
+
+    const center = this.worldToScreen(home.x, home.y);
+    const edgeX = this.worldToScreen(home.x + range, home.y);
+    const edgeY = this.worldToScreen(home.x, home.y + range);
+    const radiusX = Math.abs(edgeX.x - center.x);
+    const radiusY = Math.abs(edgeY.y - center.y);
+    if (radiusX <= 0 || radiusY <= 0) return;
+
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(center.x, center.y, radiusX, radiusY, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(111, 127, 70, 0.06)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(151, 168, 101, 0.8)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 5]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // ИЗМЕНЕНО: юнит — плашка-«фишка» со скруглёнными углами.
   // Цвета фракций совпадают с цветами территорий на карте.
   drawUnit(unit) {
@@ -1764,6 +1794,7 @@ getUnitTypeKey(unit) {
   if (rawType === 'armored') return 'tank';       // иконка танка
   if (rawType === 'artillery') return 'artillery';
   if (rawType === 'marines') return 'marines';
+  if (rawType === 'aircraft') return 'aircraft';
 
   // Fallback для старых строк.
   if (
@@ -2044,6 +2075,34 @@ getUnitTypeKey(unit) {
       ctx.moveTo(x - 2.1, y + 0.5);
       ctx.quadraticCurveTo(x, y + 2.9, x + 2.1, y + 0.5);
       ctx.stroke();
+    } else if (type === "aircraft") {
+      ctx.fillStyle = "#6f7f46";
+      ctx.beginPath();
+      ctx.moveTo(x, y - 7);
+      ctx.lineTo(x + 1.2, y - 4.5);
+      ctx.lineTo(x + 1.5, y - 1.5);
+      ctx.lineTo(x + 7, y + 1.5);
+      ctx.lineTo(x + 7, y + 3);
+      ctx.lineTo(x + 1.4, y + 1.8);
+      ctx.lineTo(x + 1, y + 4.5);
+      ctx.lineTo(x + 3, y + 6);
+      ctx.lineTo(x + 3, y + 7);
+      ctx.lineTo(x, y + 6.2);
+      ctx.lineTo(x - 3, y + 7);
+      ctx.lineTo(x - 3, y + 6);
+      ctx.lineTo(x - 1, y + 4.5);
+      ctx.lineTo(x - 1.4, y + 1.8);
+      ctx.lineTo(x - 7, y + 3);
+      ctx.lineTo(x - 7, y + 1.5);
+      ctx.lineTo(x - 1.5, y - 1.5);
+      ctx.lineTo(x - 1.2, y - 4.5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#202820";
+      ctx.beginPath();
+      ctx.ellipse(x, y - 2.5, 0.8, 1.5, 0, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       // Резервный маркер для ещё не классифицированных типов.
       ctx.beginPath();

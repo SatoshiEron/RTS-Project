@@ -224,7 +224,37 @@ export default class GameState {
     console.log(`✅ Grid загружен: ${this.gridWidth}x${this.gridHeight}`);
   }
 
+  getAircraftHome(unit) {
+    if (!unit || !unit.isAir || unit.homeAirfieldId === null || unit.homeAirfieldId === undefined) {
+      return null;
+    }
+    return this.cities.find(
+      city => city.id === unit.homeAirfieldId && city.type === 'airfield'
+    ) || null;
+  }
+
+  getAircraftRange(unit) {
+    const home = this.getAircraftHome(unit);
+    if (!home) return 0;
+    const baseRange = unit.flightRange || UNIT_TYPES[unit.type]?.flightRange || 0;
+    return baseRange * Math.max(1, home.level || 1);
+  }
+
+  canAircraftReach(unit, wx, wy) {
+    if (!unit || !unit.isAir) return false;
+    if (!Number.isFinite(wx) || !Number.isFinite(wy)) return false;
+    if (wx < 0 || wx > 1 || wy < 0 || wy > 1) return false;
+
+    const home = this.getAircraftHome(unit);
+    if (!home) return false;
+
+    const range = this.getAircraftRange(unit);
+    return Math.hypot(wx - home.x, wy - home.y) <= range + 1e-9;
+  }
+
   isWalkable(wx, wy, unit = null) {
+    if (unit && unit.isAir) return this.canAircraftReach(unit, wx, wy);
+
     const province = this.getProvinceAt(wx, wy);
 
     if (province && province.type === "water") {
@@ -1066,6 +1096,7 @@ export default class GameState {
     defense,
     vision,
     provinceId = null,
+    homeAirfieldId = null,
     role = "infantry",
   }) {
     const id = this.nextUnitId++;
@@ -1082,6 +1113,7 @@ export default class GameState {
       defense,
       vision,
       provinceId,
+      homeAirfieldId,
       role,
     });
 
@@ -1100,7 +1132,7 @@ export default class GameState {
   // ===== ЗАХВАТ ГОРОДА =====
 
   tryCaptureCity(unit) {
-    if (!unit || !unit.isAlive()) return false;
+    if (!unit || unit.isAir || !unit.isAlive()) return false;
 
     const city = this.getCityAt(unit.x, unit.y, 0.02);
 
@@ -1120,6 +1152,7 @@ export default class GameState {
 
     const enemies = this.units.filter(
       (u) =>
+        !u.isAir &&
         u.owner !== unit.owner &&
         u.isAlive() &&
         Math.hypot(u.x - city.x, u.y - city.y) < 0.02
@@ -1767,11 +1800,13 @@ export default class GameState {
     }
 
     // 6. Создание юнита.
+    const isAir = !!stats.canFly;
     const unit = this.spawnUnit({
       owner: city.owner,
-      x: city.x + (Math.random() - 0.5) * 0.005,
-      y: city.y + (Math.random() - 0.5) * 0.005,
+      x: isAir ? city.x : city.x + (Math.random() - 0.5) * 0.005,
+      y: isAir ? city.y : city.y + (Math.random() - 0.5) * 0.005,
       type,
+      homeAirfieldId: isAir ? city.id : null,
     });
 
     // 7. Лог.
@@ -2330,7 +2365,12 @@ export default class GameState {
       });
     }
 
-    candidates.sort((a, b) => a.dist - b.dist);
+    candidates.sort((a, b) => {
+      const aAir = a.type === "units" && a.data.some((u) => u.isAir);
+      const bAir = b.type === "units" && b.data.some((u) => u.isAir);
+      if (aAir !== bAir) return aAir ? -1 : 1;
+      return a.dist - b.dist;
+    });
 
     return candidates;
   }

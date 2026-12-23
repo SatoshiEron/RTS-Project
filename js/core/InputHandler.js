@@ -176,16 +176,22 @@ export default class InputHandler {
       targetUnit.isAlive()
     ) {
       if (this.game.selectedUnits.length > 0) {
-        for (const u of this.game.selectedUnits) {
-          if (
-            u &&
-            u.isAlive() &&
-            u.owner === commandOwner
-          ) {
-            u.setTarget(targetUnit.x, targetUnit.y);
-            u.aiState = 'attacking';
-            u.targetUnit = targetUnit;
-          }
+        const aliveUnits = this.game.selectedUnits.filter(
+          (u) => u && u.isAlive() && u.owner === commandOwner
+        );
+        const unreachableUnit = aliveUnits.find(
+          (u) => u.isAir && !this.game.isWalkable(targetUnit.x, targetUnit.y, u)
+        );
+
+        if (unreachableUnit) {
+          this._warnUnwalkable(targetUnit.x, targetUnit.y, unreachableUnit);
+          return;
+        }
+
+        for (const u of aliveUnits) {
+          u.setTarget(targetUnit.x, targetUnit.y);
+          u.aiState = u.isAir ? 'moving' : 'attacking';
+          u.targetUnit = u.isAir ? null : targetUnit;
         }
 
         console.log(`⚔️ Группа атакует юнита #${targetUnit.id}`);
@@ -197,12 +203,18 @@ export default class InputHandler {
         this.game.selectedUnit.owner === commandOwner &&
         this.game.selectedUnit.isAlive()
       ) {
-        this.game.selectedUnit.setTarget(targetUnit.x, targetUnit.y);
-        this.game.selectedUnit.aiState = 'attacking';
-        this.game.selectedUnit.targetUnit = targetUnit;
+        const unit = this.game.selectedUnit;
+        if (unit.isAir && !this.game.isWalkable(targetUnit.x, targetUnit.y, unit)) {
+          this._warnUnwalkable(targetUnit.x, targetUnit.y, unit);
+          return;
+        }
+
+        unit.setTarget(targetUnit.x, targetUnit.y);
+        unit.aiState = unit.isAir ? 'moving' : 'attacking';
+        unit.targetUnit = unit.isAir ? null : targetUnit;
 
         console.log(
-          `⚔️ Юнит #${this.game.selectedUnit.id} атакует юнита #${targetUnit.id}`
+          `⚔️ Юнит #${unit.id} атакует юнита #${targetUnit.id}`
         );
 
         return;
@@ -219,15 +231,15 @@ export default class InputHandler {
         (u) => u && u.isAlive() && u.owner === commandOwner
       );
 
-      const allWalkable = aliveUnits.every((u) =>
-        this.game.isWalkable(wx, wy, u)
+      const unreachableUnit = aliveUnits.find(
+        (u) => !this.game.isWalkable(wx, wy, u)
       );
 
-      if (allWalkable && aliveUnits.length > 0) {
+      if (!unreachableUnit && aliveUnits.length > 0) {
         for (const u of aliveUnits) {
           u.setTarget(
-            wx + (Math.random() - 0.5) * 0.005,
-            wy + (Math.random() - 0.5) * 0.005
+            u.isAir ? wx : wx + (Math.random() - 0.5) * 0.005,
+            u.isAir ? wy : wy + (Math.random() - 0.5) * 0.005
           );
 
           u.aiState = 'moving';
@@ -240,7 +252,7 @@ export default class InputHandler {
 
         return;
       } else {
-        this._warnUnwalkable(wx, wy, aliveUnits[0]);
+        this._warnUnwalkable(wx, wy, unreachableUnit || aliveUnits[0]);
         return;
       }
     }
@@ -281,6 +293,19 @@ export default class InputHandler {
 
   // ИЗМЕНЕНО: понятное сообщение, почему нельзя идти.
   _warnUnwalkable(wx, wy, unit) {
+    if (unit && unit.isAir) {
+      const outsideMap = !Number.isFinite(wx) || !Number.isFinite(wy) ||
+        wx < 0 || wx > 1 || wy < 0 || wy > 1;
+      const message = outsideMap
+        ? '⚠️ Точка вне карты'
+        : '⚠️ Цель вне радиуса полёта от домашнего аэродрома';
+      console.warn(message);
+      if (typeof window.terminalLog === 'function') {
+        window.terminalLog(message, 'warning');
+      }
+      return;
+    }
+
     const prov = this.game.getProvinceAt(wx, wy);
 
     if (!prov) {

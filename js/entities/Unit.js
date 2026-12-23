@@ -102,6 +102,24 @@ export const UNIT_TYPES = {
     canSwim: true,
     allowedCityTypes: ['port'],
   },
+  aircraft: {
+    name: 'Разведчик',
+    hp: 60,
+    attack: 0,
+    defense: 0,
+    speed: 0.18,
+    vision: 0.12,
+    flightRange: 0.25,
+    attackRadius: 0.03,
+    regenRate: 1.0,
+    cost: 60,
+    oreCost: 0,
+    goodsCost: 10,
+    foodCost: 0,
+    canSwim: false,
+    canFly: true,
+    allowedCityTypes: ['airfield'],
+  },
 };
 
 export default class Unit {
@@ -119,6 +137,7 @@ export default class Unit {
     defense,
     vision,
     provinceId = null,
+    homeAirfieldId = null,
     role = "infantry",
   }) {
     const stats = UNIT_TYPES[type] || UNIT_TYPES.infantry;
@@ -133,6 +152,8 @@ export default class Unit {
     this.type = type;
     this.typeName = stats.name;
     this.canSwim = !!stats.canSwim;
+    this.isAir = !!stats.canFly;
+    this.flightRange = stats.flightRange || 0;
     this.attackRadius = stats.attackRadius;
     this.regenRate = stats.regenRate;
     this.waterSpeed = stats.waterSpeed || stats.speed;
@@ -146,6 +167,7 @@ export default class Unit {
     this.vision = vision ?? stats.vision;
 
     this.provinceId = provinceId;
+    this.homeAirfieldId = homeAirfieldId;
 
     this.targetX = x;
     this.targetY = y;
@@ -159,6 +181,7 @@ export default class Unit {
     this.aiPriority = 0;
 
     this.state = "idle";
+    this.airTask = this.isAir ? { type: 'idle' } : null;
 
     // ИЗМЕНЕНО: поля отступления.
     this.savedTask = null;
@@ -184,6 +207,17 @@ export default class Unit {
   // ============================================================
 
   setTarget(tx, ty) {
+    if (this.isAir) {
+      if (
+        !this.gameRef ||
+        typeof this.gameRef.canAircraftReach !== 'function' ||
+        !this.gameRef.canAircraftReach(this, tx, ty)
+      ) {
+        return false;
+      }
+      this.airTask = { type: 'move', x: tx, y: ty };
+    }
+
     this.targetX = tx;
     this.targetY = ty;
 
@@ -193,7 +227,7 @@ export default class Unit {
     this.combatTargetId = null;
     this.lastCityId = null;
 
-    this.path = this.findRoadPath(tx, ty);
+    this.path = this.isAir ? [] : this.findRoadPath(tx, ty);
 
     if (this.aiState === "idle") {
       this.aiState = "moving";
@@ -229,6 +263,7 @@ export default class Unit {
     this.path = [];
     this.targetX = this.x;
     this.targetY = this.y;
+    if (this.isAir) this.airTask = { type: 'idle' };
 
     if (this.state !== "dead") {
       this.state = "idle";
@@ -287,10 +322,12 @@ export default class Unit {
         this.movementCommandActive = false;
       }
     } else {
-      const enemiesNearby =
-        game.units.filter(
+      const enemiesNearby = this.isAir
+        ? []
+        : game.units.filter(
           (u) =>
             u !== this &&
+            !u.isAir &&
             u.owner !== this.owner &&
             u.isAlive() &&
             Math.hypot(
@@ -330,7 +367,7 @@ export default class Unit {
       }
     }
 
-    if (this.state === "idle" && game) {
+    if (!this.isAir && this.state === "idle" && game) {
       game.tryCaptureCity(this);
     }
 
@@ -387,6 +424,7 @@ export default class Unit {
     ) {
       this.state = "idle";
       this.movementCommandActive = false;
+      if (this.isAir) this.airTask = { type: 'idle' };
       return;
     }
 
@@ -399,10 +437,13 @@ export default class Unit {
       this.y = this.targetY;
       this.state = "idle";
       this.movementCommandActive = false;
+      if (this.isAir) this.airTask = { type: 'idle' };
       return;
     }
 
-    const speedMultiplier = game ? game.getMovementSpeedMultiplier(this.x, this.y) : 1;
+    const speedMultiplier = game && !this.isAir
+      ? game.getMovementSpeedMultiplier(this.x, this.y)
+      : 1;
 
     // ИЗМЕНЕНО: на воде — waterSpeed (для морпехов).
     let baseSpeed = this.speed;
@@ -469,7 +510,9 @@ export default class Unit {
       return;
     }
 
-    const speedMultiplier = game ? game.getMovementSpeedMultiplier(this.x, this.y) : 1;
+    const speedMultiplier = game && !this.isAir
+      ? game.getMovementSpeedMultiplier(this.x, this.y)
+      : 1;
 
     // ИЗМЕНЕНО: на воде — waterSpeed (для морпехов).
     let baseSpeed = this.speed;
