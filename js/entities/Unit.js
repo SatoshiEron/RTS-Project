@@ -181,7 +181,8 @@ export default class Unit {
     this.aiPriority = 0;
 
     this.state = "idle";
-    this.airTask = this.isAir ? { type: 'idle' } : null;
+    this.airTask = this.isAir ? { type: 'parked' } : null;
+    this.heading = -Math.PI / 2;
 
     // ИЗМЕНЕНО: поля отступления.
     this.savedTask = null;
@@ -207,16 +208,8 @@ export default class Unit {
   // ============================================================
 
   setTarget(tx, ty) {
-    if (this.isAir) {
-      if (
-        !this.gameRef ||
-        typeof this.gameRef.canAircraftReach !== 'function' ||
-        !this.gameRef.canAircraftReach(this, tx, ty)
-      ) {
-        return false;
-      }
-      this.airTask = { type: 'move', x: tx, y: ty };
-    }
+    // Самолёты управляются только через авиационные миссии.
+    if (this.isAir) return false;
 
     this.targetX = tx;
     this.targetY = ty;
@@ -263,7 +256,7 @@ export default class Unit {
     this.path = [];
     this.targetX = this.x;
     this.targetY = this.y;
-    if (this.isAir) this.airTask = { type: 'idle' };
+    if (this.isAir) this.airTask = { type: 'parked' };
 
     if (this.state !== "dead") {
       this.state = "idle";
@@ -272,11 +265,111 @@ export default class Unit {
   }
 
   // ============================================================
+  // АВИАЦИОННАЯ МИССИЯ: вылет → облёт района → возвращение.
+  // ============================================================
+
+  startAircraftMission(tx, ty, game = this.gameRef) {
+    if (!this.isAir || !game || this.airTask?.type !== 'parked') return false;
+    const home = game.getAircraftHome(this);
+    if (!home || home.owner !== this.owner || !game.canAircraftReach(this, tx, ty)) return false;
+
+    this.airTask = {
+      type: 'outbound',
+      targetX: tx,
+      targetY: ty,
+      orbitAngle: Math.atan2(this.y - ty, this.x - tx),
+      orbitRadius: 0.008,
+      orbitTimeRemaining: 30,
+    };
+    this.state = 'moving';
+    this.movementCommandActive = false;
+    this.aiState = 'idle';
+    this.heading = Math.atan2(ty - this.y, tx - this.x);
+    return true;
+  }
+
+  moveAircraftToward(tx, ty, dt) {
+    const dx = tx - this.x;
+    const dy = ty - this.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 0.001) {
+      this.x = tx;
+      this.y = ty;
+      return true;
+    }
+
+    this.heading = Math.atan2(dy, dx);
+    const step = Math.min(this.speed * dt, dist);
+    this.x += (dx / dist) * step;
+    this.y += (dy / dist) * step;
+    return step >= dist - 1e-9;
+  }
+
+  updateAircraftMission(dt, game) {
+    const home = game?.getAircraftHome(this);
+    if (!home || home.owner !== this.owner) {
+      // Аэродром потерян: самолёт остаётся на карте, но миссия прекращается.
+      this.airTask = { type: 'stranded' };
+      this.state = 'idle';
+      this.movementCommandActive = false;
+      return;
+    }
+
+    const task = this.airTask || { type: 'parked' };
+    if (task.type === 'parked') {
+      this.x = home.x;
+      this.y = home.y;
+      this.state = 'idle';
+      this.hp = Math.min(this.maxHp, this.hp + 2 * (this.regenRate || 1) * dt);
+      return;
+    }
+
+    if (task.type === 'stranded') return;
+
+    if (task.type === 'outbound') {
+      if (this.moveAircraftToward(task.targetX, task.targetY, dt)) {
+        task.type = 'orbit';
+        task.orbitAngle = Math.atan2(this.y - task.targetY, this.x - task.targetX);
+      }
+      return;
+    }
+
+    if (task.type === 'orbit') {
+      task.orbitTimeRemaining -= dt;
+      if (task.orbitTimeRemaining <= 0) {
+        task.type = 'return';
+      } else {
+        task.orbitAngle += dt * 0.9;
+        const ox = task.targetX + Math.cos(task.orbitAngle) * task.orbitRadius;
+        const oy = task.targetY + Math.sin(task.orbitAngle) * task.orbitRadius;
+        this.moveAircraftToward(ox, oy, dt);
+        return;
+      }
+    }
+
+    if (task.type === 'return') {
+      if (this.moveAircraftToward(home.x, home.y, dt)) {
+        this.x = home.x;
+        this.y = home.y;
+        this.airTask = { type: 'parked' };
+        this.state = 'idle';
+        this.aiState = 'idle';
+        console.log(`✈️ Самолёт #${this.id} вернулся на аэродром "${home.name}"`);
+      }
+    }
+  }
+
+  // ============================================================
   // ОСНОВНОЙ UPDATE
   // ============================================================
 
   update(dt, game) {
     if (!this.isAlive()) return;
+
+    if (this.isAir) {
+      this.updateAircraftMission(dt, game);
+      return;
+    }
 
     // ИЗМЕНЕНО: отступление — раньше всей остальной логики.
     if (this.aiState === 'retreating') {
