@@ -1693,7 +1693,10 @@ export default class Renderer {
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
 
-    if (this.unitMarkerMode === 'faction') {
+    if (unit.isAir) {
+      // Авиация всегда рисуется отдельным силуэтом без фишки-подложки.
+      this.drawAircraftSprite(ctx, s.x, s.y, unit, color);
+    } else if (this.unitMarkerMode === 'faction') {
       // Круглая фишка в цвете фракции + белая эмблема (стиль аним. карт).
       ctx.beginPath();
       ctx.arc(s.x, s.y, radius, 0, Math.PI * 2);
@@ -1777,7 +1780,57 @@ export default class Renderer {
     ctx.restore();
   }
 
- // ИЗМЕНЕНО: маппинг новых типов формирований.
+  // Самолёт — самостоятельный векторный спрайт, без рамки и подложки.
+  drawAircraftSprite(ctx, x, y, unit, factionColor) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Вектор heading задаётся в координатах Canvas; локальный нос направлен вверх.
+    ctx.rotate((Number.isFinite(unit.heading) ? unit.heading : -Math.PI / 2) + Math.PI / 2);
+    ctx.scale(1.25, 1.25);
+
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(1.7, -7);
+    ctx.lineTo(2, -2);
+    ctx.lineTo(9.5, 2);
+    ctx.lineTo(9.5, 4);
+    ctx.lineTo(2, 2.5);
+    ctx.lineTo(1.8, 7);
+    ctx.lineTo(4, 10);
+    ctx.lineTo(4, 11);
+    ctx.lineTo(0, 9.2);
+    ctx.lineTo(-4, 11);
+    ctx.lineTo(-4, 10);
+    ctx.lineTo(-1.8, 7);
+    ctx.lineTo(-2, 2.5);
+    ctx.lineTo(-9.5, 4);
+    ctx.lineTo(-9.5, 2);
+    ctx.lineTo(-2, -2);
+    ctx.lineTo(-1.7, -7);
+    ctx.closePath();
+
+    ctx.lineJoin = "round";
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "rgba(12, 18, 24, 0.95)";
+    ctx.stroke();
+    ctx.fillStyle = factionColor;
+    ctx.fill();
+
+    // Кабина и короткая центральная маркировка.
+    ctx.beginPath();
+    ctx.ellipse(0, -3.2, 0.85, 2.1, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#dce8e8";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(0, 1);
+    ctx.lineTo(0, 6);
+    ctx.strokeStyle = "rgba(12, 18, 24, 0.8)";
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ИЗМЕНЕНО: маппинг новых типов формирований.
 getUnitTypeKey(unit) {
   const rawType = String(
     unit.type ??
