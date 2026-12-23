@@ -292,6 +292,16 @@ export default class Unit {
     return true;
   }
 
+  // Поворачивает самолёт по кратчайшей дуге с ограниченной угловой скоростью.
+  turnAircraftToward(targetHeading, dt, maxTurnRate = 2.8) {
+    const current = Number.isFinite(this.heading) ? this.heading : targetHeading;
+    const delta = Math.atan2(
+      Math.sin(targetHeading - current),
+      Math.cos(targetHeading - current)
+    );
+    this.heading = current + Math.max(-maxTurnRate * dt, Math.min(maxTurnRate * dt, delta));
+  }
+
   moveAircraftToward(tx, ty, dt) {
     const dx = tx - this.x;
     const dy = ty - this.y;
@@ -302,7 +312,7 @@ export default class Unit {
       return true;
     }
 
-    this.heading = Math.atan2(dy, dx);
+    this.turnAircraftToward(Math.atan2(dy, dx), dt);
     const step = Math.min(this.speed * dt, dist);
     this.x += (dx / dist) * step;
     this.y += (dy / dist) * step;
@@ -333,7 +343,17 @@ export default class Unit {
     if (task.type === 'outbound') {
       if (this.moveAircraftToward(task.targetX, task.targetY, dt)) {
         task.type = 'orbit';
-        task.orbitAngle = Math.atan2(this.y - task.targetY, this.x - task.targetX);
+        // Выбираем направление круга так, чтобы вход в вираж продолжал
+        // текущий курс, а не заставлял самолёт резко разворачиваться.
+        const heading = Number.isFinite(this.heading) ? this.heading : -Math.PI / 2;
+        const clockwiseAngle = heading - Math.PI / 2;
+        const counterClockwiseAngle = heading + Math.PI / 2;
+        const clockwiseAlignment = Math.cos((clockwiseAngle + Math.PI / 2) - heading);
+        const counterClockwiseAlignment = Math.cos((counterClockwiseAngle - Math.PI / 2) - heading);
+        task.orbitDirection = clockwiseAlignment >= counterClockwiseAlignment ? 1 : -1;
+        task.orbitAngle = heading - task.orbitDirection * Math.PI / 2;
+        task.orbitRadiusCurrent = 0;
+        task.orbitEntryRemaining = 1.4;
       }
       return;
     }
@@ -343,10 +363,28 @@ export default class Unit {
       if (task.orbitTimeRemaining <= 0) {
         task.type = 'return';
       } else {
-        task.orbitAngle += dt * 0.9;
-        const ox = task.targetX + Math.cos(task.orbitAngle) * task.orbitRadius;
-        const oy = task.targetY + Math.sin(task.orbitAngle) * task.orbitRadius;
-        this.moveAircraftToward(ox, oy, dt);
+        const angularSpeed = 0.9;
+        const direction = task.orbitDirection || 1;
+        task.orbitAngle += angularSpeed * direction * dt;
+
+        // Радиус плавно раскрывается после прибытия: самолёт не прыгает
+        // в сторону на готовую окружность, а входит в неё по дуге.
+        if (task.orbitEntryRemaining > 0) {
+          task.orbitEntryRemaining = Math.max(0, task.orbitEntryRemaining - dt);
+          const progress = 1 - task.orbitEntryRemaining / 1.4;
+          task.orbitRadiusCurrent = task.orbitRadius * progress;
+        } else {
+          task.orbitRadiusCurrent = task.orbitRadius;
+        }
+
+        const radius = task.orbitRadiusCurrent;
+        this.x = task.targetX + Math.cos(task.orbitAngle) * radius;
+        this.y = task.targetY + Math.sin(task.orbitAngle) * radius;
+
+        // Нос направлен по касательной к окружности, а не на следующую
+        // точку маршрута — это убирает характерное боковое скольжение.
+        const tangentHeading = task.orbitAngle + direction * Math.PI / 2;
+        this.turnAircraftToward(tangentHeading, dt, 2.2);
         return;
       }
     }
