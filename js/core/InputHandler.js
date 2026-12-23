@@ -163,6 +163,15 @@ export default class InputHandler {
       return;
     }
 
+    // ПКМ отменяет выбор района разведывательной миссии.
+    if (this.game.pendingAircraftMission) {
+      this.game.pendingAircraftMission = null;
+      const message = '✈️ Назначение разведывательной миссии отменено.';
+      console.log(message);
+      if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
+      return;
+    }
+
     // ИЗМЕНЕНО: ПКМ закрывает открытый пикер
     this.hideUnitPicker();
 
