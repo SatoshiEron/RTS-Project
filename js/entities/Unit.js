@@ -346,12 +346,8 @@ export default class Unit {
         // Выбираем направление круга так, чтобы вход в вираж продолжал
         // текущий курс, а не заставлял самолёт резко разворачиваться.
         const heading = Number.isFinite(this.heading) ? this.heading : -Math.PI / 2;
-        const clockwiseAngle = heading - Math.PI / 2;
-        const counterClockwiseAngle = heading + Math.PI / 2;
-        const clockwiseAlignment = Math.cos((clockwiseAngle + Math.PI / 2) - heading);
-        const counterClockwiseAlignment = Math.cos((counterClockwiseAngle - Math.PI / 2) - heading);
-        task.orbitDirection = clockwiseAlignment >= counterClockwiseAlignment ? 1 : -1;
-        task.orbitAngle = heading - task.orbitDirection * Math.PI / 2;
+        task.orbitDirection = 1;
+        task.orbitAngle = heading - Math.PI / 2;
         task.orbitRadiusCurrent = 0;
         task.orbitEntryRemaining = 1.4;
       }
@@ -378,13 +374,18 @@ export default class Unit {
         }
 
         const radius = task.orbitRadiusCurrent;
+        const previousX = this.x;
+        const previousY = this.y;
         this.x = task.targetX + Math.cos(task.orbitAngle) * radius;
         this.y = task.targetY + Math.sin(task.orbitAngle) * radius;
 
-        // Нос направлен по касательной к окружности, а не на следующую
-        // точку маршрута — это убирает характерное боковое скольжение.
-        const tangentHeading = task.orbitAngle + direction * Math.PI / 2;
-        this.turnAircraftToward(tangentHeading, dt, 2.2);
+        // На входе учитываем радиальное раскрытие спирали, затем курс
+        // автоматически становится касательным к установившейся окружности.
+        const moveX = this.x - previousX;
+        const moveY = this.y - previousY;
+        if (Math.hypot(moveX, moveY) > 1e-8) {
+          this.turnAircraftToward(Math.atan2(moveY, moveX), dt, 2.2);
+        }
         return;
       }
     }
