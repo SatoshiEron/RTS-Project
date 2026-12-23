@@ -282,7 +282,7 @@ export default class Unit {
       targetX: tx,
       targetY: ty,
       orbitAngle: Math.atan2(this.y - ty, this.x - tx),
-      orbitRadius: Math.min(0.008, Math.max(0, game.getAircraftRange(this) - Math.hypot(tx - home.x, ty - home.y)) * 0.75),
+      orbitRadius: Math.min(0.008, Math.max(0, game.getAircraftRange(this) - Math.hypot(tx - home.x, ty - home.y)) * 0.75, tx, 1 - tx, ty, 1 - ty),
       orbitTimeRemaining: 30,
     };
     this.state = 'moving';
