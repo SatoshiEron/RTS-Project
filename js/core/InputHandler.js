@@ -401,6 +401,29 @@ export default class InputHandler {
       return;
     }
 
+    // Если выбран самолёт на аэродроме, следующий клик задаёт район разведки.
+    const pendingAircraft = this.game.pendingAircraftMission;
+    if (pendingAircraft) {
+      if (!pendingAircraft.isAlive() || pendingAircraft.airTask?.type !== 'parked') {
+        this.game.pendingAircraftMission = null;
+        return;
+      }
+
+      if (pendingAircraft.startAircraftMission(wx, wy, this.game)) {
+        this.game.pendingAircraftMission = null;
+        this.game.selectedUnit = null;
+        this.game.selectedUnits = [];
+        const message = '✈️ Разведчик вылетел. После облёта района он вернётся на аэродром.';
+        console.log(message);
+        if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
+      } else {
+        const message = '⚠️ Точка вне радиуса полёта или домашний аэродром потерян. Выберите другую точку.';
+        console.warn(message);
+        if (typeof window.terminalLog === 'function') window.terminalLog(message, 'warning');
+      }
+      return;
+    }
+
     // ИЗМЕНЕНО: nearest-candidate-wins
     const candidates = this.game.getClickTargets(wx, wy);
 
@@ -429,6 +452,7 @@ export default class InputHandler {
 
   // ИЗМЕНЕНО: вынесенная логика выбора города/точки/провинции
   selectCityPointOrProvince(wx, wy) {
+    this.game.pendingAircraftMission = null;
     const city = this.game.getCityAt(wx, wy);
     if (city) {
       this.selectCity(city);
@@ -507,6 +531,23 @@ export default class InputHandler {
       return;
     }
 
+    if (unit.isAir) {
+      if (unit.airTask?.type !== 'parked') return;
+      this.game.pendingAircraftMission = unit;
+      this.game.selectedUnit = null;
+      this.game.selectedUnits = [];
+      this.game.selectedCity = null;
+      this.game.selectedProvince = null;
+      this.game.selectedPoint = null;
+      if (this.cityPanel) this.cityPanel.hide();
+      if (this.unitPanel) this.unitPanel.hide();
+      const message = '✈️ Выберите на карте район разведки в пределах дальности самолёта.';
+      console.log(message);
+      if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
+      return;
+    }
+
+    this.game.pendingAircraftMission = null;
     this.game.selectedUnit = unit;
     this.game.selectedPoint = null;
     this.game.selectedCity = null;
@@ -530,6 +571,7 @@ export default class InputHandler {
   // ИЗМЕНЕНО: ВСПОМОГАТЕЛЬНЫЙ МЕТОД ВЫБОРА ГОРОДА
   // =====================================================
   selectCity(city) {
+    this.game.pendingAircraftMission = null;
     this.game.selectedCity = city;
     this.game.selectedPoint = null;
     this.game.selectedProvince = null;
