@@ -165,6 +165,7 @@ export default class GameState {
     // ===== ВЫДЕЛЕНИЕ =====
     this.selectedUnit = null;
     this.selectedUnits = [];
+    this.pendingAircraftMission = null;
     this.selectedCity = null;
     this.selectedProvince = null;
     this.selectedPoint = null;
