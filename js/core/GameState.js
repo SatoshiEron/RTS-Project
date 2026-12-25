@@ -2403,17 +2403,31 @@ export default class GameState {
 
   getClickTargets(wx, wy) {
     const CITY_HIT_RADIUS = 0.018;
+    const AIRFIELD_HIT_RADIUS = 0.028;
     const UNIT_HIT_RADIUS = 0.012;
     const STACK_CLUSTER_RADIUS = 0.006;
 
     const candidates = [];
 
-    const city = this.getCityAt(wx, wy, CITY_HIT_RADIUS);
+    // У аэродрома увеличенная область клика: самолёты на стоянке
+    // не должны перекрывать возможность открыть его панель.
+    let city = null;
+    let cityDist = Infinity;
+    for (const candidate of this.cities || []) {
+      const dist = Math.hypot(candidate.x - wx, candidate.y - wy);
+      const hitRadius = candidate.type === "airfield"
+        ? AIRFIELD_HIT_RADIUS
+        : CITY_HIT_RADIUS;
+      if (dist <= hitRadius && dist < cityDist) {
+        city = candidate;
+        cityDist = dist;
+      }
+    }
 
     if (city) {
       candidates.push({
         type: "city",
-        dist: Math.hypot(city.x - wx, city.y - wy),
+        dist: cityDist,
         data: city,
       });
     }
@@ -2451,6 +2465,12 @@ export default class GameState {
     }
 
     candidates.sort((a, b) => {
+      // При пересечении областей аэродром всегда доступнее припаркованных
+      // самолётов. Для остальных объектов сохраняем прежнее nearest-first.
+      const aAirfield = a.type === "city" && a.data.type === "airfield";
+      const bAirfield = b.type === "city" && b.data.type === "airfield";
+      if (aAirfield !== bAirfield) return aAirfield ? -1 : 1;
+
       const aAir = a.type === "units" && a.data.some((u) => u.isAir);
       const bAir = b.type === "units" && b.data.some((u) => u.isAir);
       if (aAir !== bAir) return aAir ? -1 : 1;
