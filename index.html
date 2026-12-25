@@ -1121,8 +1121,8 @@
     <button id="btnFaster" title="Ускорить">+</button>
     <button id="btnPause" title="Пауза">⏸</button>
     <!-- ИЗМЕНЕНО: игровая дата (mobilization v2). -->
-    <span id="dateDisplay" title="Игровая дата"
-          style="margin-left:10px;min-width:82px;text-align:center;font-family:Consolas,monospace;font-size:13px;font-weight:600;color:#a3b8ff;">01.01.1936</span>
+    <span id="dateDisplay" title="Игровая дата и время"
+          style="margin-left:10px;min-width:132px;text-align:center;font-family:Consolas,monospace;font-size:13px;font-weight:600;color:#a3b8ff;">01.01.1936 00:00</span>
   </div>
 
   <div id="diplomacyPanel">
@@ -1508,7 +1508,7 @@
       if (dateDisplay && typeof game.getGameDate === "function") {
         const d = game.getGameDate();
         const pad = (n) => String(n).padStart(2, "0");
-        dateDisplay.textContent = `${pad(d.day)}.${pad(d.month)}.${d.year}`;
+        dateDisplay.textContent = `${pad(d.day)}.${pad(d.month)}.${d.year} ${pad(d.hour)}:${pad(d.minute)}`;
       }
     }
 
