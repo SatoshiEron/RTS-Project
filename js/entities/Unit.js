@@ -314,11 +314,26 @@ export default class Unit {
       return true;
     }
 
-    this.turnAircraftToward(Math.atan2(dy, dx), dt);
-    const step = Math.min(this.speed * dt, dist);
-    this.x += (dx / dist) * step;
-    this.y += (dy / dist) * step;
-    return step >= dist - 1e-9;
+    const desiredHeading = Math.atan2(dy, dx);
+    this.turnAircraftToward(desiredHeading, dt, 3.2);
+
+    const headingError = Math.atan2(
+      Math.sin(desiredHeading - this.heading),
+      Math.cos(desiredHeading - this.heading)
+    );
+    const step = this.speed * dt;
+
+    // Самолёт должен двигаться по своему фактическому курсу, а не мгновенно
+    // скользить к цели боком, пока спрайт отдельно доворачивается.
+    if (dist <= step && Math.abs(headingError) < 0.12) {
+      this.x = tx;
+      this.y = ty;
+      return true;
+    }
+
+    this.x += Math.cos(this.heading) * step;
+    this.y += Math.sin(this.heading) * step;
+    return false;
   }
 
   updateAircraftMission(dt, game) {
@@ -361,8 +376,13 @@ export default class Unit {
       if (task.orbitTimeRemaining <= 0) {
         task.type = 'return';
       } else {
-        const angularSpeed = 0.9;
         const direction = task.orbitDirection || 1;
+        const radiusForSpeed = Math.max(task.orbitRadiusCurrent || task.orbitRadius || 0, 0.001);
+        // Поддерживаем заметную, но не чрезмерную крейсерскую скорость на орбите.
+        // Угловая скорость считается из линейной скорости самолёта и радиуса,
+        // поэтому малый радиус не превращает облёт в почти неподвижное кружение.
+        const orbitLinearSpeed = this.speed * 0.35;
+        const angularSpeed = Math.min(8, orbitLinearSpeed / radiusForSpeed);
         task.orbitAngle += angularSpeed * direction * dt;
 
         // Радиус плавно раскрывается после прибытия: самолёт не прыгает
@@ -386,7 +406,11 @@ export default class Unit {
         const moveX = this.x - previousX;
         const moveY = this.y - previousY;
         if (Math.hypot(moveX, moveY) > 1e-8) {
-          this.turnAircraftToward(Math.atan2(moveY, moveX), dt, 2.2);
+          this.turnAircraftToward(
+            Math.atan2(moveY, moveX),
+            dt,
+            Math.max(2.2, angularSpeed * 1.25)
+          );
         }
         return;
       }
