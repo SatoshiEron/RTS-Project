@@ -79,7 +79,7 @@ export default class InputHandler {
       }
 
       if (e.key === 'Escape') {
-        if (this.game.pendingAircraftMission) {
+        if (this.game.pendingAircraftMission || this.game.pendingAircraftMissions?.length) {
           this.game.pendingAircraftMission = null;
           this.game.pendingAircraftMissions = null;
           this.game.pendingAircraftMissionDurationHours = null;
@@ -168,7 +168,7 @@ export default class InputHandler {
     }
 
     // ПКМ отменяет выбор района разведывательной миссии.
-    if (this.game.pendingAircraftMission) {
+    if (this.game.pendingAircraftMission || this.game.pendingAircraftMissions?.length) {
       this.game.pendingAircraftMission = null;
       this.game.pendingAircraftMissions = null;
       this.game.pendingAircraftMissionDurationHours = null;
