@@ -272,7 +272,7 @@ export default class Unit {
   // АВИАЦИОННАЯ МИССИЯ: вылет → облёт района → возвращение.
   // ============================================================
 
-  startAircraftMission(tx, ty, game = this.gameRef) {
+  startAircraftMission(tx, ty, game = this.gameRef, durationHours = 24) {
     if (!this.isAir || !game || this.airTask?.type !== 'parked') return false;
     const home = game.getAircraftHome(this);
     if (!home || home.owner !== this.owner || !game.canAircraftReach(this, tx, ty)) return false;
@@ -283,7 +283,9 @@ export default class Unit {
       targetY: ty,
       orbitAngle: Math.atan2(this.y - ty, this.x - tx),
       orbitRadius: Math.min(0.008, Math.max(0, game.getAircraftRange(this) - Math.hypot(tx - home.x, ty - home.y)) * 0.75, tx, 1 - tx, ty, 1 - ty),
-      orbitTimeRemaining: 30,
+      // Длительность облёта хранится в игровых днях.
+      orbitTimeRemaining: Math.max(1, Number(durationHours) || 24) /
+        (game.BALANCE?.HOURS_PER_DAY || 24),
     };
     this.state = 'moving';
     this.movementCommandActive = false;
