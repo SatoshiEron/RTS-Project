@@ -81,6 +81,7 @@ export default class InputHandler {
       if (e.key === 'Escape') {
         if (this.game.pendingAircraftMission) {
           this.game.pendingAircraftMission = null;
+          this.game.pendingAircraftMissions = null;
           this.game.pendingAircraftMissionDurationHours = null;
           if (this.airfieldPanel) this.airfieldPanel.hide();
           const message = '✈️ Назначение разведывательной миссии отменено.';
@@ -169,6 +170,7 @@ export default class InputHandler {
     // ПКМ отменяет выбор района разведывательной миссии.
     if (this.game.pendingAircraftMission) {
       this.game.pendingAircraftMission = null;
+      this.game.pendingAircraftMissions = null;
       this.game.pendingAircraftMissionDurationHours = null;
       if (this.airfieldPanel) this.airfieldPanel.hide();
       const message = '✈️ Назначение разведывательной миссии отменено.';
@@ -423,31 +425,36 @@ export default class InputHandler {
       return;
     }
 
-    // Если выбран самолёт на аэродроме, следующий клик задаёт район разведки.
+    // Следующий клик задаёт общий район разведки выбранной авиагруппе.
     const pendingAircraft = this.game.pendingAircraftMission;
-    if (pendingAircraft) {
-      if (!pendingAircraft.isAlive() || pendingAircraft.airTask?.type !== 'parked') {
-        this.game.pendingAircraftMission = null;
-        this.game.pendingAircraftMissionDurationHours = null;
-        if (this.airfieldPanel) this.airfieldPanel.hide();
-        return;
-      }
-
+    const pendingAircraftGroup = this.game.pendingAircraftMissions;
+    if (pendingAircraft || (Array.isArray(pendingAircraftGroup) && pendingAircraftGroup.length)) {
+      const aircraftGroup = Array.isArray(pendingAircraftGroup) && pendingAircraftGroup.length
+        ? pendingAircraftGroup
+        : [pendingAircraft];
       const missionHours = this.game.pendingAircraftMissionDurationHours ||
         this.game.BALANCE?.AIRCRAFT_MISSION_DEFAULT_HOURS || 24;
-      if (pendingAircraft.startAircraftMission(wx, wy, this.game, missionHours)) {
-        this.game.pendingAircraftMission = null;
-        this.game.pendingAircraftMissionDurationHours = null;
-        if (this.airfieldPanel) this.airfieldPanel.hide();
+      let launched = 0;
+      for (const aircraft of aircraftGroup) {
+        if (!aircraft?.isAlive() || aircraft.airTask?.type !== "parked") continue;
+        if (aircraft.startAircraftMission(wx, wy, this.game, missionHours)) launched++;
+      }
+
+      this.game.pendingAircraftMission = null;
+      this.game.pendingAircraftMissions = null;
+      this.game.pendingAircraftMissionDurationHours = null;
+      if (this.airfieldPanel) this.airfieldPanel.hide();
+
+      if (launched > 0) {
         this.game.selectedUnit = null;
         this.game.selectedUnits = [];
-        const message = '✈️ Разведчик вылетел. После облёта района он вернётся на аэродром.';
+        const message = `✈️ Вылетела авиагруппа: ${launched} самолётов. После разведки они вернутся на свои аэродромы.`;
         console.log(message);
-        if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
+        if (typeof window.terminalLog === "function") window.terminalLog(message, "info");
       } else {
-        const message = '⚠️ Точка вне радиуса полёта или домашний аэродром потерян. Выберите другую точку.';
+        const message = "⚠️ Ни один самолёт не может выполнить задачу в этой точке. Проверьте дальность полёта.";
         console.warn(message);
-        if (typeof window.terminalLog === 'function') window.terminalLog(message, 'warning');
+        if (typeof window.terminalLog === "function") window.terminalLog(message, "warning");
       }
       return;
     }
