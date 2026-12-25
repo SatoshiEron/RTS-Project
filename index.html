@@ -1219,6 +1219,7 @@
     };
 
     import CityPanel from "./js/ui/CityPanel.js";
+    import AirfieldPanel from "./js/ui/AirfieldPanel.js";
     import UnitPanel from "./js/ui/UnitPanel.js";
     import VictoryPanel from "./js/ui/VictoryPanel.js";
     import FactionPanel from "./js/ui/FactionPanel.js";
@@ -1288,6 +1289,8 @@
     let input = null;
     let camera = null;
     let cityPanel = null;
+    let airfieldPanel = null;
+    let airfieldPanelRefreshElapsed = 0;
     let unitPanel = null;
     let victoryPanel = null;
     let factionPanel = null;
@@ -1344,6 +1347,7 @@
       }
 
       cityPanel = new CityPanel(game);
+      airfieldPanel = new AirfieldPanel(game);
       unitPanel = new UnitPanel(game);
       victoryPanel = new VictoryPanel(game);
       game.victoryPanel = victoryPanel;
@@ -1351,7 +1355,7 @@
       // ИЗМЕНЕНО: инженерное меню (W+F) — тумблеры слоёв и параметры.
       debugPanel = new DebugPanel(game, renderer);
 
-      input = new InputHandler(canvas, game, renderer, camera, cityPanel, unitPanel);
+      input = new InputHandler(canvas, game, renderer, camera, cityPanel, unitPanel, airfieldPanel);
       renderer.setInputHandler(input);
 
       selectionManager = new SelectionManager(canvas, game, camera, renderer);
@@ -1810,6 +1814,11 @@
       lastFrameTime = now;
 
       game.update(dt);
+      airfieldPanelRefreshElapsed += dt;
+      if (airfieldPanelRefreshElapsed >= 0.5) {
+        airfieldPanelRefreshElapsed = 0;
+        if (airfieldPanel) airfieldPanel.refresh();
+      }
       renderer.render();
       updateInfoPanel();
       updateDiplomacyPanel();
