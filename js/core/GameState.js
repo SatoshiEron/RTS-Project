@@ -20,6 +20,12 @@ export const BALANCE = {
   REAL_SECONDS_PER_GAME_HOUR: 1.0,
   HOURS_PER_DAY: 24,
   AIR_SUPPORT_ATTACK_BONUS: 0.10,
+  // Базовая вместимость отдельного аэродрома по уровням I–V.
+  AIRFIELD_CAPACITY_BY_LEVEL: [0, 2, 4, 7, 11, 16],
+  AIRCRAFT_MISSION_MIN_HOURS: 6,
+  AIRCRAFT_MISSION_MAX_HOURS: 72,
+  AIRCRAFT_MISSION_STEP_HOURS: 6,
+  AIRCRAFT_MISSION_DEFAULT_HOURS: 24,
   DAYS_PER_YEAR: 360,
   DAYS_PER_MONTH: 30,
   ECONOMY_TICK_DAYS: 7,
@@ -1598,6 +1604,30 @@ export default class GameState {
     );
   }
 
+  getAirfieldAircraftCount(airfield) {
+    if (!airfield || airfield.type !== 'airfield') return 0;
+    return this.units.filter(unit =>
+      unit && unit.isAir && unit.homeAirfieldId === airfield.id
+    ).length;
+  }
+
+  getAirfieldCapacity(airfield) {
+    if (!airfield || airfield.type !== 'airfield') return 0;
+    const level = Math.max(1, Math.min(
+      MAX_CITY_LEVEL,
+      Math.floor(airfield.level || 1)
+    ));
+    const base = BALANCE.AIRFIELD_CAPACITY_BY_LEVEL[level] || 0;
+
+    // Точки расширения для будущих исследований и локальных улучшений.
+    const localBonus = Number(airfield.capacityBonus) || 0;
+    const researchBonus = Number(
+      this.getFactionResearchEffects?.(airfield.owner)?.airfieldCapacity
+    ) || 0;
+
+    return Math.max(0, Math.floor(base + localBonus + researchBonus));
+  }
+
   getRecruitCost(city) {
     return ACTION_COSTS.recruit(city.level || 1);
   }
@@ -1754,6 +1784,19 @@ export default class GameState {
     }
     if (!this.canCityRecruitType(city, type)) {
       return { ok: false, reason: 'type_not_allowed' };
+    }
+
+    if (type === 'aircraft' && city.type === 'airfield') {
+      const capacity = this.getAirfieldCapacity(city);
+      const stationed = this.getAirfieldAircraftCount(city);
+      if (stationed >= capacity) {
+        return {
+          ok: false,
+          reason: 'airfield_capacity',
+          capacity,
+          stationed,
+        };
+      }
     }
 
     const stats = UNIT_TYPES[type];
