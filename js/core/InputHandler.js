@@ -428,6 +428,8 @@ export default class InputHandler {
     if (pendingAircraft) {
       if (!pendingAircraft.isAlive() || pendingAircraft.airTask?.type !== 'parked') {
         this.game.pendingAircraftMission = null;
+        this.game.pendingAircraftMissionDurationHours = null;
+        if (this.airfieldPanel) this.airfieldPanel.hide();
         return;
       }
 
@@ -479,6 +481,7 @@ export default class InputHandler {
   // ИЗМЕНЕНО: вынесенная логика выбора города/точки/провинции
   selectCityPointOrProvince(wx, wy) {
     this.game.pendingAircraftMission = null;
+    this.game.pendingAircraftMissionDurationHours = null;
     const city = this.game.getCityAt(wx, wy);
     if (city) {
       this.selectCity(city);
@@ -579,6 +582,7 @@ export default class InputHandler {
     }
 
     this.game.pendingAircraftMission = null;
+    this.game.pendingAircraftMissionDurationHours = null;
     this.game.selectedUnit = unit;
     this.game.selectedPoint = null;
     this.game.selectedCity = null;
@@ -608,6 +612,7 @@ export default class InputHandler {
 
   selectCity(city) {
     this.game.pendingAircraftMission = null;
+    this.game.pendingAircraftMissionDurationHours = null;
     this.game.selectedCity = city;
     this.game.selectedPoint = null;
     this.game.selectedProvince = null;
