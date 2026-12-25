@@ -193,8 +193,12 @@ export default class DebugPanel {
 
   _bindKeys() {
     window.addEventListener("keydown", e => {
-      const tag = e.target && e.target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const target = e.target;
+      const tag = target && target.tagName;
+      const isTextEntry = tag === "TEXTAREA" ||
+        (tag === "INPUT" && ["text", "search", "password", "email", "number"].includes(target.type)) ||
+        (target && target.isContentEditable);
+      if (isTextEntry) return;
       if (e.code !== "KeyW" && e.code !== "KeyF") return;
       this._pressed.add(e.code);
       if (this._pressed.has("KeyW") && this._pressed.has("KeyF") && !this._chordFired) {
