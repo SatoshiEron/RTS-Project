@@ -73,7 +73,13 @@ export default class CombatSystem {
           // ======================================================
 
           if (a.attackTimer <= 0 && a.isAlive() && b.isAlive() && dist < aRadius) {
-            const damage = Math.max(1, a.attack - b.defense);
+            const airSupport = this.game.getAirSupportAttackBonus
+              ? this.game.getAirSupportAttackBonus(a)
+              : 0;
+            const damage = Math.max(
+              1,
+              Math.round(Math.max(1, a.attack - b.defense) * (1 + airSupport))
+            );
 
             // ИЗМЕНЕНО: учёт численности и потерь (mobilization v2).
             this.game.lastCombatDay = this.game.gameDay;
@@ -104,7 +110,13 @@ export default class CombatSystem {
           // ======================================================
 
           if (b.attackTimer <= 0 && a.isAlive() && b.isAlive() && dist < bRadius) {
-            const damage = Math.max(1, b.attack - a.defense);
+            const airSupport = this.game.getAirSupportAttackBonus
+              ? this.game.getAirSupportAttackBonus(b)
+              : 0;
+            const damage = Math.max(
+              1,
+              Math.round(Math.max(1, b.attack - a.defense) * (1 + airSupport))
+            );
 
             // ИЗМЕНЕНО: учёт численности и потерь (mobilization v2).
             this.game.lastCombatDay = this.game.gameDay;
