@@ -19,6 +19,7 @@ export const BALANCE = {
   // При скорости 1x одна реальная секунда равна одному игровому часу.
   REAL_SECONDS_PER_GAME_HOUR: 1.0,
   HOURS_PER_DAY: 24,
+  AIR_SUPPORT_ATTACK_BONUS: 0.10,
   DAYS_PER_YEAR: 360,
   DAYS_PER_MONTH: 30,
   ECONOMY_TICK_DAYS: 7,
@@ -257,7 +258,7 @@ export default class GameState {
       return targetProvince?.id === groundProvince.id;
     });
 
-    return supported ? 0.10 : 0;
+    return supported ? BALANCE.AIR_SUPPORT_ATTACK_BONUS : 0;
   }
 
   getAircraftRange(unit) {
