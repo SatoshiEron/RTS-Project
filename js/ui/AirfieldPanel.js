@@ -10,6 +10,7 @@ export default class AirfieldPanel {
     this.game = game;
     this.currentAirfield = null;
     this.isProcessing = false;
+    this.selectedAircraftIds = new Set();
 
     this.overlay = document.createElement("div");
     this.overlay.className = "city-panel-overlay";
@@ -48,6 +49,9 @@ export default class AirfieldPanel {
   show(airfield) {
     if (!airfield || airfield.type !== "airfield") return;
     this.currentAirfield = airfield;
+    this.selectedAircraftIds = new Set(
+      this.game.units.filter(unit => unit?.isAir && unit.homeAirfieldId === airfield.id && unit.isAlive() && unit.airTask?.type === "parked").map(unit => unit.id)
+    );
     this.render(airfield);
     this.overlay.classList.add("visible");
     this.panel.classList.add("visible");
@@ -126,11 +130,30 @@ export default class AirfieldPanel {
     });
   }
 
+  getRemainingHours(unit) {
+    if (!unit || !unit.isAir) return 0;
+    const task = unit.airTask || { type: "parked" };
+    const hoursPerDay = this.game.BALANCE?.HOURS_PER_DAY || 24;
+    const speed = Math.max(0.0001, unit.speed || 0.18);
+
+    if (task.type === "orbit") {
+      return Math.max(0, task.orbitTimeRemaining || 0) * hoursPerDay;
+    }
+    if (task.type === "outbound" || task.type === "return") {
+      const home = this.game.getAircraftHome(unit);
+      const tx = task.type === "outbound" ? task.targetX : home?.x;
+      const ty = task.type === "outbound" ? task.targetY : home?.y;
+      if (!Number.isFinite(tx) || !Number.isFinite(ty)) return 0;
+      return Math.hypot(tx - unit.x, ty - unit.y) / speed * hoursPerDay;
+    }
+    return 0;
+  }
+
   getRenderSignature(airfield) {
     const capacity = this.game.getAirfieldCapacity?.(airfield) ?? 0;
     const aircraftSignature = this.game.units
       .filter(unit => unit && unit.isAir && unit.homeAirfieldId === airfield.id)
-      .map(unit => `${unit.id}:${unit.airTask?.type || "parked"}:${Math.ceil(unit.hp || 0)}`)
+      .map(unit => `${unit.id}:${unit.airTask?.type || "parked"}:${Math.ceil(unit.hp || 0)}:${Math.ceil(this.getRemainingHours(unit))}`)
       .join("|");
     return `${airfield.owner}:${airfield.level}:${Math.ceil(airfield.hp || 0)}:${capacity}:${aircraftSignature}`;
   }
@@ -175,15 +198,25 @@ export default class AirfieldPanel {
       stranded: "Без аэродрома",
     };
 
+    const parkedAircraft = aircraft.filter(unit => unit.isAlive() && unit.airTask?.type === "parked");
+    const selectedCount = parkedAircraft.filter(unit => this.selectedAircraftIds.has(unit.id)).length;
     const aircraftRows = aircraft.length
       ? aircraft.map(unit => {
           const task = unit.airTask?.type || "parked";
           const status = taskNames[task] || task;
           const hpText = `${Math.ceil(unit.hp || 0)}/${Math.ceil(unit.maxHp || 0)} HP`;
+          const remaining = this.getRemainingHours(unit);
+          const remainingText = task === "parked" ? "Готов" :
+            task === "stranded" ? "Нет базы" :
+            `осталось ≈ ${Math.max(1, Math.ceil(remaining))} ч`;
+          const selectable = task === "parked" && unit.isAlive() && canControl;
+          const checked = selectable && this.selectedAircraftIds.has(unit.id);
           return `
-            <div class="city-stat">
-              <span class="label">✈️ ${unit.typeName || UNIT_TYPES[unit.type]?.name || "Самолёт"} #${unit.id}</span>
-              <span class="value">${status} · ${hpText}</span>
+            <div class="city-stat" style="gap:8px; align-items:flex-start;">
+              <label class="label" style="display:flex; gap:7px; align-items:flex-start; flex:1;">
+                ${selectable ? `<input type="checkbox" data-aircraft-select="${unit.id}" ${checked ? "checked" : ""} style="margin-top:3px;">` : '<span style="width:13px;"></span>'}
+                <span>✈️ ${unit.typeName || UNIT_TYPES[unit.type]?.name || "Самолёт"} #${unit.id}<small style="display:block; opacity:.72; margin-top:3px;">${status} · ${hpText}</small><small style="display:block; opacity:.72;">${remainingText}</small></span>
+              </label>
             </div>`;
         }).join("")
       : '<div class="faction-slider-hint">На аэродроме пока нет приписанных самолётов.</div>';
@@ -258,9 +291,16 @@ export default class AirfieldPanel {
 
       <div class="city-panel-section-title">✈️ Авиационная группа</div>
       <div>${aircraftRows}</div>
-      <div class="faction-slider-hint" style="margin:4px 0 8px;">
-        Для назначения разведывательной миссии выберите припаркованный самолёт непосредственно на карте.
-      </div>
+      ${parkedAircraft.length ? `
+        <div class="city-panel-body" style="padding-top:8px;">
+          <div class="city-stat"><span class="label">Выбрано самолётов</span><span class="value" id="airfieldSelectedCount">${selectedCount} / ${parkedAircraft.length}</span></div>
+          <label class="label" for="airfieldMissionHours">Продолжительность облёта</label>
+          <div class="city-stat"><span></span><span class="value" id="airfieldMissionHoursValue">${this.game.pendingAircraftMissionDurationHours || 24} ч</span></div>
+          <input id="airfieldMissionHours" type="range" min="6" max="72" step="6" value="${this.game.pendingAircraftMissionDurationHours || 24}" style="width:100%; margin:6px 0;">
+          <div class="faction-slider-hint">Предварительно на один самолёт: топливо ${Math.ceil((this.game.pendingAircraftMissionDurationHours || 24)/6)}, золото ${Math.ceil((this.game.pendingAircraftMissionDurationHours || 24)/12)}, продукция ${Math.ceil((this.game.pendingAircraftMissionDurationHours || 24)/24)}. Пока ресурсы не списываются.</div>
+          <button class="action-btn" data-airfield-action="mission" ${selectedCount ? "" : "disabled"}>🛫 Назначить разведку выбранным</button>
+        </div>` : ""}
+
 
       <div class="city-panel-section-title">🛠️ Формирование авиации</div>
       <div class="city-panel-actions">
@@ -277,6 +317,28 @@ export default class AirfieldPanel {
         </button>
       </div>
     `;
+
+    this.content.querySelectorAll("[data-aircraft-select]").forEach(input => {
+      input.addEventListener("change", () => {
+        const id = Number(input.dataset.aircraftSelect);
+        if (input.checked) this.selectedAircraftIds.add(id);
+        else this.selectedAircraftIds.delete(id);
+        const count = parkedAircraft.filter(unit => this.selectedAircraftIds.has(unit.id)).length;
+        const countNode = this.content.querySelector("#airfieldSelectedCount");
+        if (countNode) countNode.textContent = `${count} / ${parkedAircraft.length}`;
+        const missionButton = this.content.querySelector('[data-airfield-action="mission"]');
+        if (missionButton) missionButton.disabled = count === 0;
+      });
+    });
+
+    const missionSlider = this.content.querySelector("#airfieldMissionHours");
+    missionSlider?.addEventListener("input", () => {
+      const hours = Number(missionSlider.value);
+      this.game.pendingAircraftMissionDurationHours = hours;
+      this.content.querySelector("#airfieldMissionHoursValue").textContent = `${hours} ч`;
+      const hint = missionSlider.parentElement.querySelector(".faction-slider-hint");
+      if (hint) hint.textContent = `Предварительно на один самолёт: топливо ${Math.ceil(hours/6)}, золото ${Math.ceil(hours/12)}, продукция ${Math.ceil(hours/24)}. Пока ресурсы не списываются.`;
+    });
 
     this.content.querySelectorAll("[data-airfield-action]").forEach(button => {
       button.addEventListener("click", () => {
@@ -298,6 +360,21 @@ export default class AirfieldPanel {
             window.terminalLog(`⚠️ Не удалось нанять разведчик: ${result.reason}`, "warning");
           }
         }
+      } else if (action === "mission") {
+        const selected = this.game.units.filter(unit =>
+          unit && unit.isAir && unit.isAlive() &&
+          unit.homeAirfieldId === airfield.id &&
+          unit.airTask?.type === "parked" &&
+          this.selectedAircraftIds.has(unit.id)
+        );
+        if (!selected.length) return;
+        this.game.pendingAircraftMissions = selected;
+        this.game.pendingAircraftMissionDurationHours =
+          Number(this.game.pendingAircraftMissionDurationHours) || 24;
+        this.game.pendingAircraftMission = null;
+        this.hide();
+        const message = `✈️ Выбрано самолётов: ${selected.length}. Кликните по району разведки на карте.`;
+        if (typeof window.terminalLog === "function") window.terminalLog(message, "info");
       } else if (action === "upgrade") {
         const result = this.game.tryUpgradeCity(airfield);
         if (!result.ok) {
@@ -308,7 +385,7 @@ export default class AirfieldPanel {
         }
       }
 
-      this.render(airfield);
+      if (this.currentAirfield === airfield) this.render(airfield);
     } finally {
       this.isProcessing = false;
     }
