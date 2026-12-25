@@ -1637,7 +1637,7 @@ export default class Renderer {
   }
 
   drawAircraftRange() {
-    const unit = this.game.pendingAircraftMission || this.game.selectedUnit;
+    const unit = this.game.pendingAircraftMission || this.game.pendingAircraftMissions?.[0] || this.game.selectedUnit;
     if (!unit || !unit.isAir || !unit.isAlive()) return;
 
     const home = this.game.getAircraftHome(unit);
