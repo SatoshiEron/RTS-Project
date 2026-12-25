@@ -16,7 +16,9 @@ import {
 // Все числа новых механик — только здесь.
 // ============================================================
 export const BALANCE = {
-  SECONDS_PER_DAY: 1.0,
+  // При скорости 1x один реальный секунды равен одному игровому часу.
+  REAL_SECONDS_PER_GAME_HOUR: 1.0,
+  HOURS_PER_DAY: 24,
   DAYS_PER_YEAR: 360,
   DAYS_PER_MONTH: 30,
   ECONOMY_TICK_DAYS: 7,
@@ -232,6 +234,30 @@ export default class GameState {
     return this.cities.find(
       city => city.id === unit.homeAirfieldId && city.type === 'airfield'
     ) || null;
+  }
+
+  // Воздушная разведка поддерживает наземные войска в провинции,
+  // над которой самолёт выполняет круговой облёт.
+  getAirSupportAttackBonus(unit) {
+    if (!unit || unit.isAir) return 0;
+    const groundProvince = this.getProvinceAt(unit.x, unit.y);
+    if (!groundProvince) return 0;
+
+    const supported = this.units.some(aircraft => {
+      if (!aircraft.isAir || aircraft.owner !== unit.owner) return false;
+      if (aircraft.airTask?.type !== 'orbit') return false;
+
+      const home = this.getAircraftHome(aircraft);
+      if (!home || home.owner !== aircraft.owner) return false;
+
+      const targetProvince = this.getProvinceAt(
+        aircraft.airTask.targetX,
+        aircraft.airTask.targetY
+      );
+      return targetProvince?.id === groundProvince.id;
+    });
+
+    return supported ? 0.10 : 0;
   }
 
   getAircraftRange(unit) {
@@ -2120,13 +2146,19 @@ export default class GameState {
     }
   }
 
-  // ИЗМЕНЕНО: игровая дата из накопленных дней (месяц 30 дней, год 360).
+  // Игровая дата и время: 30-дневные месяцы, 360-дневный год.
   getGameDate() {
-    const day = Math.max(0, Math.floor(this.gameDay));
+    const totalDays = Math.max(0, this.gameDay);
+    const dayIndex = Math.floor(totalDays);
+    const minutesInDay = Math.floor(
+      (totalDays - dayIndex) * BALANCE.HOURS_PER_DAY * 60
+    );
     return {
-      day: (day % BALANCE.DAYS_PER_MONTH) + 1,
-      month: (Math.floor(day / BALANCE.DAYS_PER_MONTH) % 12) + 1,
-      year: BALANCE.START_YEAR + Math.floor(day / BALANCE.DAYS_PER_YEAR),
+      day: (dayIndex % BALANCE.DAYS_PER_MONTH) + 1,
+      month: (Math.floor(dayIndex / BALANCE.DAYS_PER_MONTH) % 12) + 1,
+      year: BALANCE.START_YEAR + Math.floor(dayIndex / BALANCE.DAYS_PER_YEAR),
+      hour: Math.floor(minutesInDay / 60),
+      minute: minutesInDay % 60,
     };
   }
 
@@ -2208,10 +2240,16 @@ export default class GameState {
   update(dt) {
     if (!this.running || this.paused) return;
 
-    dt = dt * this.speedMultiplier;
+    // dt переводится из реальных секунд в игровые дни.
+    // При 1x одна реальная секунда = один игровой час = 1/24 суток.
+    const simDt = (
+      dt * this.speedMultiplier
+    ) / (
+      BALANCE.REAL_SECONDS_PER_GAME_HOUR * BALANCE.HOURS_PER_DAY
+    );
 
     if (this.gameStarted && !this.victoryResolved) {
-      this._victoryCheckTimer += dt;
+      this._victoryCheckTimer += simDt;
 
       if (this._victoryCheckTimer >= this._victoryCheckInterval) {
         this._victoryCheckTimer = 0;
@@ -2223,8 +2261,8 @@ export default class GameState {
       city.updateGarrison(this.units);
     }
 
-    // ИЗМЕНЕНО: игровой календарь. dt уже умножен на speedMultiplier.
-    this.gameDay += dt / BALANCE.SECONDS_PER_DAY;
+    // Игровое время хранится в дробных сутках.
+    this.gameDay += simDt;
 
     // ИЗМЕНЕНО: экономический тик — раз в ECONOMY_TICK_DAYS игровых дней
     // (неделя), вместо посекундного.
@@ -2236,14 +2274,14 @@ export default class GameState {
     }
 
     if (!this.cheats.controlBothSides) {
-      this.ai.update(dt);
+      this.ai.update(simDt);
     }
 
     for (const unit of this.units) {
-      unit.update(dt, this);
+      unit.update(simDt, this);
     }
 
-    this.combat.update(dt);
+    this.combat.update(simDt);
     this.clearCompletedTasks();
     this.cleanupDeadUnits();
 
