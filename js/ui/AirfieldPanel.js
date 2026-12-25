@@ -57,6 +57,7 @@ export default class AirfieldPanel {
     this.overlay.classList.remove("visible");
     this.panel.classList.remove("visible");
     this.currentAirfield = null;
+    this.missionAircraft = null;
     this.isProcessing = false;
   }
 
@@ -64,12 +65,74 @@ export default class AirfieldPanel {
     return this.panel.classList.contains("visible");
   }
 
+  showMissionSetup(aircraft) {
+    if (!aircraft || !aircraft.isAir || aircraft.airTask?.type !== "parked") return;
+    this.currentAirfield = null;
+    this.missionAircraft = aircraft;
+    this.overlay.classList.remove("visible");
+    this.renderMissionSetup();
+    this.panel.classList.add("visible");
+  }
+
+  renderMissionSetup() {
+    const aircraft = this.missionAircraft;
+    if (!aircraft) return;
+
+    const min = this.game.BALANCE?.AIRCRAFT_MISSION_MIN_HOURS || 6;
+    const max = this.game.BALANCE?.AIRCRAFT_MISSION_MAX_HOURS || 72;
+    const step = this.game.BALANCE?.AIRCRAFT_MISSION_STEP_HOURS || 6;
+    const hours = Math.max(min, Math.min(max,
+      Number(this.game.pendingAircraftMissionDurationHours) || 24
+    ));
+    const fuel = Math.ceil(hours / 6);
+    const gold = Math.ceil(hours / 12);
+    const goods = Math.ceil(hours / 24);
+
+    this.content.innerHTML = `
+      <div class="city-panel-header">
+        <h2>✈️ Назначение разведки</h2>
+        <span class="city-owner player">Самолёт #${aircraft.id}</span>
+      </div>
+      <div class="city-panel-body">
+        <div class="city-stat">
+          <span class="label">Продолжительность облёта</span>
+          <span class="value" id="airMissionDurationValue">${hours} ч</span>
+        </div>
+        <input id="airMissionDuration" type="range"
+          min="${min}" max="${max}" step="${step}" value="${hours}"
+          style="width:100%; margin:10px 0;">
+        <div class="faction-slider-hint">От ${min} до ${max} часов. Перелёт до района и обратно рассчитывается отдельно.</div>
+      </div>
+      <div class="city-panel-section-title">Предварительная потребность</div>
+      <div class="city-panel-body">
+        <div class="city-stat"><span class="label">⛽ Топливо</span><span class="value" id="airMissionFuel">${fuel}</span></div>
+        <div class="city-stat"><span class="label">💰 Золото</span><span class="value" id="airMissionGold">${gold}</span></div>
+        <div class="city-stat"><span class="label">📦 Продукция</span><span class="value" id="airMissionGoods">${goods}</span></div>
+      </div>
+      <div class="faction-slider-hint" style="margin-top:8px;">
+        Пока это расчётные значения: ресурсы не списываются и не требуются для запуска.
+        Теперь выберите район разведки на карте. Esc или ПКМ отменяет назначение.
+      </div>
+    `;
+
+    const slider = this.content.querySelector("#airMissionDuration");
+    slider?.addEventListener("input", () => {
+      const value = Number(slider.value);
+      this.game.pendingAircraftMissionDurationHours = value;
+      this.content.querySelector("#airMissionDurationValue").textContent = `${value} ч`;
+      this.content.querySelector("#airMissionFuel").textContent = Math.ceil(value / 6);
+      this.content.querySelector("#airMissionGold").textContent = Math.ceil(value / 12);
+      this.content.querySelector("#airMissionGoods").textContent = Math.ceil(value / 24);
+    });
+  }
+
   getRenderSignature(airfield) {
+    const capacity = this.game.getAirfieldCapacity?.(airfield) ?? 0;
     const aircraftSignature = this.game.units
       .filter(unit => unit && unit.isAir && unit.homeAirfieldId === airfield.id)
       .map(unit => `${unit.id}:${unit.airTask?.type || "parked"}:${Math.ceil(unit.hp || 0)}`)
       .join("|");
-    return `${airfield.owner}:${airfield.level}:${Math.ceil(airfield.hp || 0)}:${aircraftSignature}`;
+    return `${airfield.owner}:${airfield.level}:${Math.ceil(airfield.hp || 0)}:${capacity}:${aircraftSignature}`;
   }
 
   refresh() {
@@ -101,6 +164,8 @@ export default class AirfieldPanel {
     const aircraft = this.game.units.filter(unit =>
       unit && unit.isAir && unit.homeAirfieldId === airfield.id
     );
+    const capacity = this.game.getAirfieldCapacity?.(airfield) ?? 0;
+    const freeCapacity = Math.max(0, capacity - aircraft.length);
 
     const taskNames = {
       parked: "На аэродроме",
@@ -141,6 +206,7 @@ export default class AirfieldPanel {
 
     const recruitAllowed = canControl &&
       availableTypes.includes("aircraft") &&
+      freeCapacity > 0 &&
       recruitCheck.ok &&
       resourceCheck.ok;
 
@@ -161,6 +227,7 @@ export default class AirfieldPanel {
     let recruitHint = "";
     if (!canControl) recruitHint = "Аэродром не находится под вашим контролем.";
     else if (!availableTypes.includes("aircraft")) recruitHint = "Этот объект не поддерживает найм авиации.";
+    else if (freeCapacity <= 0) recruitHint = "Вместимость аэродрома заполнена. Улучшите аэродром или освободите место.";
     else if (!recruitCheck.ok) recruitHint = "Недостаточно золота или людских резервов.";
     else if (!resourceCheck.ok) recruitHint = "Недостаточно материальных ресурсов.";
 
@@ -181,7 +248,7 @@ export default class AirfieldPanel {
         </div>
         <div class="city-stat">
           <span class="label">✈️ Приписано самолётов</span>
-          <span class="value">${aircraft.length}</span>
+          <span class="value">${aircraft.length} / ${capacity} (свободно: ${freeCapacity})</span>
         </div>
         <div class="city-stat">
           <span class="label">📡 Радиус полёта разведчика</span>
