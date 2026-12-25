@@ -482,6 +482,7 @@ export default class InputHandler {
   selectCityPointOrProvince(wx, wy) {
     this.game.pendingAircraftMission = null;
     this.game.pendingAircraftMissionDurationHours = null;
+    if (this.airfieldPanel) this.airfieldPanel.hide();
     const city = this.game.getCityAt(wx, wy);
     if (city) {
       this.selectCity(city);
