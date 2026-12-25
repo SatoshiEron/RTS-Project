@@ -64,12 +64,23 @@ export default class AirfieldPanel {
     return this.panel.classList.contains("visible");
   }
 
+  getRenderSignature(airfield) {
+    const aircraftSignature = this.game.units
+      .filter(unit => unit && unit.isAir && unit.homeAirfieldId === airfield.id)
+      .map(unit => `${unit.id}:${unit.airTask?.type || "parked"}:${Math.ceil(unit.hp || 0)}`)
+      .join("|");
+    return `${airfield.owner}:${airfield.level}:${Math.ceil(airfield.hp || 0)}:${aircraftSignature}`;
+  }
+
   refresh() {
     if (!this.currentAirfield || !this.isVisible()) return;
-    this.render(this.currentAirfield);
+    if (this.lastRenderSignature !== this.getRenderSignature(this.currentAirfield)) {
+      this.render(this.currentAirfield);
+    }
   }
 
   render(airfield) {
+    this.lastRenderSignature = this.getRenderSignature(airfield);
     if (!airfield) return;
 
     const ownerName = airfield.owner === this.game.playerId
@@ -174,7 +185,7 @@ export default class AirfieldPanel {
         </div>
         <div class="city-stat">
           <span class="label">📡 Радиус полёта разведчика</span>
-          <span class="value">${(0.25 * Math.max(1, level)).toFixed(2)} ед.</span>
+          <span class="value">${((UNIT_TYPES.aircraft.flightRange || 0.25) * Math.max(1, level)).toFixed(2)} ед.</span>
         </div>
       </div>
 
