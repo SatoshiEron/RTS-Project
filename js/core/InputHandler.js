@@ -81,6 +81,8 @@ export default class InputHandler {
       if (e.key === 'Escape') {
         if (this.game.pendingAircraftMission) {
           this.game.pendingAircraftMission = null;
+          this.game.pendingAircraftMissionDurationHours = null;
+          if (this.airfieldPanel) this.airfieldPanel.hide();
           const message = '✈️ Назначение разведывательной миссии отменено.';
           console.log(message);
           if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
@@ -167,6 +169,8 @@ export default class InputHandler {
     // ПКМ отменяет выбор района разведывательной миссии.
     if (this.game.pendingAircraftMission) {
       this.game.pendingAircraftMission = null;
+      this.game.pendingAircraftMissionDurationHours = null;
+      if (this.airfieldPanel) this.airfieldPanel.hide();
       const message = '✈️ Назначение разведывательной миссии отменено.';
       console.log(message);
       if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
@@ -427,8 +431,12 @@ export default class InputHandler {
         return;
       }
 
-      if (pendingAircraft.startAircraftMission(wx, wy, this.game)) {
+      const missionHours = this.game.pendingAircraftMissionDurationHours ||
+        this.game.BALANCE?.AIRCRAFT_MISSION_DEFAULT_HOURS || 24;
+      if (pendingAircraft.startAircraftMission(wx, wy, this.game, missionHours)) {
         this.game.pendingAircraftMission = null;
+        this.game.pendingAircraftMissionDurationHours = null;
+        if (this.airfieldPanel) this.airfieldPanel.hide();
         this.game.selectedUnit = null;
         this.game.selectedUnits = [];
         const message = '✈️ Разведчик вылетел. После облёта района он вернётся на аэродром.';
@@ -552,6 +560,8 @@ export default class InputHandler {
     if (unit.isAir) {
       if (unit.airTask?.type !== 'parked') return;
       this.game.pendingAircraftMission = unit;
+      this.game.pendingAircraftMissionDurationHours =
+        this.game.BALANCE?.AIRCRAFT_MISSION_DEFAULT_HOURS || 24;
       this.game.selectedUnit = null;
       this.game.selectedUnits = [];
       this.game.selectedCity = null;
@@ -559,6 +569,9 @@ export default class InputHandler {
       this.game.selectedPoint = null;
       this.hideObjectPanels();
       if (this.unitPanel) this.unitPanel.hide();
+      if (this.airfieldPanel?.showMissionSetup) {
+        this.airfieldPanel.showMissionSetup(unit);
+      }
       const message = '✈️ Выберите на карте район разведки в пределах дальности самолёта.';
       console.log(message);
       if (typeof window.terminalLog === 'function') window.terminalLog(message, 'info');
