@@ -1,11 +1,12 @@
 export default class InputHandler {
-  constructor(canvas, game, renderer, camera, cityPanel, unitPanel) {
+  constructor(canvas, game, renderer, camera, cityPanel, unitPanel, airfieldPanel = null) {
     this.canvas = canvas;
     this.game = game;
     this.renderer = renderer;
     this.camera = camera;
     this.cityPanel = cityPanel;
     this.unitPanel = unitPanel;
+    this.airfieldPanel = airfieldPanel;
 
     // ПКМ — движение и атака
     this.canvas.addEventListener('mousedown', this.onRightMouseDown.bind(this));
@@ -410,7 +411,7 @@ export default class InputHandler {
         this.game.selectedProvince = null;
         this.game.selectedUnit = null;
         this.game.selectedUnits = [];
-        if (this.cityPanel) this.cityPanel.hide();
+        this.hideObjectPanels();
         window.dispatchEvent(new CustomEvent("startcityselected", { detail: { city } }));
         return;
       }
@@ -483,7 +484,7 @@ export default class InputHandler {
       this.game.selectedCity = null;
       this.game.selectedUnit = null;
       this.game.selectedUnits = [];
-      if (this.cityPanel) this.cityPanel.hide();
+      this.hideObjectPanels();
       if (this.unitPanel) this.unitPanel.hide();
       return;
     }
@@ -497,7 +498,7 @@ export default class InputHandler {
         this.game.selectedCity = null;
         this.game.selectedUnit = null;
         this.game.selectedUnits = [];
-        if (this.cityPanel) this.cityPanel.hide();
+        this.hideObjectPanels();
         return;
       }
       this.game.selectedProvince = prov;
@@ -508,7 +509,7 @@ export default class InputHandler {
       // ИЗМЕНЕНО (строительство, фаза 1; единственный хук по разрешению
       // руководителя): вместо скрытия панели открываем блок провинции.
       if (this.cityPanel && this.cityPanel.showProvince) this.cityPanel.showProvince(prov);
-      else if (this.cityPanel) this.cityPanel.hide();
+      else this.hideObjectPanels();
       return;
     }
 
@@ -518,7 +519,7 @@ export default class InputHandler {
     this.game.selectedCity = null;
     this.game.selectedUnit = null;
     this.game.selectedUnits = [];
-    if (this.cityPanel) this.cityPanel.hide();
+    this.hideObjectPanels();
     if (this.unitPanel) this.unitPanel.hide();
     console.log('🔓 Всё сброшено');
   }
@@ -556,7 +557,7 @@ export default class InputHandler {
       this.game.selectedCity = null;
       this.game.selectedProvince = null;
       this.game.selectedPoint = null;
-      if (this.cityPanel) this.cityPanel.hide();
+      this.hideObjectPanels();
       if (this.unitPanel) this.unitPanel.hide();
       const message = '✈️ Выберите на карте район разведки в пределах дальности самолёта.';
       console.log(message);
@@ -571,7 +572,7 @@ export default class InputHandler {
     this.game.selectedProvince = null;
     this.game.selectedUnits = [];
 
-    if (this.cityPanel) this.cityPanel.hide();
+    this.hideObjectPanels();
 
     if (this.unitPanel) {
       if (openPanel) {
@@ -587,6 +588,11 @@ export default class InputHandler {
   // =====================================================
   // ИЗМЕНЕНО: ВСПОМОГАТЕЛЬНЫЙ МЕТОД ВЫБОРА ГОРОДА
   // =====================================================
+  hideObjectPanels() {
+    if (this.cityPanel) this.cityPanel.hide();
+    if (this.airfieldPanel) this.airfieldPanel.hide();
+  }
+
   selectCity(city) {
     this.game.pendingAircraftMission = null;
     this.game.selectedCity = city;
@@ -597,7 +603,11 @@ export default class InputHandler {
 
     if (this.unitPanel) this.unitPanel.hide();
 
-    if (this.cityPanel) {
+    this.hideObjectPanels();
+
+    if (city.type === 'airfield' && this.airfieldPanel) {
+      this.airfieldPanel.show(city);
+    } else if (this.cityPanel) {
       this.cityPanel.show(city);
     }
   }
