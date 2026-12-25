@@ -209,7 +209,7 @@ export default class AirfieldPanel {
           const remainingText = task === "parked" ? "Готов" :
             task === "stranded" ? "Нет базы" :
             `осталось ≈ ${Math.max(1, Math.ceil(remaining))} ч`;
-          const selectable = task === "parked" && unit.isAlive() && canControl;
+          const selectable = task === "parked" && unit.isAlive() && (this.game.canControlOwner ? this.game.canControlOwner(airfield.owner) : airfield.owner === this.game.playerId);
           const checked = selectable && this.selectedAircraftIds.has(unit.id);
           return `
             <div class="city-stat" style="gap:8px; align-items:flex-start;">
