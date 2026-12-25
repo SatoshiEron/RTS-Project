@@ -1454,6 +1454,14 @@
         return;
       }
 
+      // Игровые часы обновляются независимо от выбранного объекта.
+      // Ранние return ниже меняют только текст информационной панели.
+      if (dateDisplay && typeof game.getGameDate === "function") {
+        const d = game.getGameDate();
+        const pad = (n) => String(n).padStart(2, "0");
+        dateDisplay.textContent = `${pad(d.day)}.${pad(d.month)}.${d.year} ${pad(d.hour)}:${pad(d.minute)}`;
+      }
+
       if (goldAmount) {
         goldAmount.textContent = fmtCompact(game.playerGold);
       }
@@ -1508,12 +1516,6 @@
       infoPanel.textContent =
         `📍 ${stats.points} точек | 🛤️ ${stats.roads} дорог | 🏛️ ${stats.provinces} провинций | 🏙️ ${game.cities.length} городов`;
 
-      // ИЗМЕНЕНО: игровая дата каждый кадр.
-      if (dateDisplay && typeof game.getGameDate === "function") {
-        const d = game.getGameDate();
-        const pad = (n) => String(n).padStart(2, "0");
-        dateDisplay.textContent = `${pad(d.day)}.${pad(d.month)}.${d.year} ${pad(d.hour)}:${pad(d.minute)}`;
-      }
     }
 
     function updateSpeedControls() {
