@@ -1048,3 +1048,97 @@ canvas:active {
   transition: none !important;
   user-select: none !important;
 }
+
+
+/* ===== РАСШИРЕННАЯ ПАНЕЛЬ РЕСУРСОВ ===== */
+.resource-hud {
+  position: fixed;
+  top: 170px;
+  left: 16px;
+  z-index: 18;
+  width: 390px;
+  min-width: 300px;
+  min-height: 130px;
+  max-height: 58vh;
+  box-sizing: border-box;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 12px;
+  background: rgba(10,13,20,0.90);
+  backdrop-filter: blur(10px);
+  color: #e0e6f5;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.32);
+  user-select: none;
+}
+.resource-hud-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  margin: -2px -2px 9px;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  cursor: grab;
+  color: #f0f3fa;
+  font-size: 13px;
+}
+.resource-hud-dragging .resource-hud-header { cursor: grabbing; }
+.resource-hud-header button {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border: 1px solid rgba(130,170,220,0.25);
+  border-radius: 7px;
+  background: rgba(90,130,190,0.14);
+  color: #cfe0ff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.resource-hud-header button:hover { background: rgba(90,130,190,0.25); }
+.resource-hud-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.resource-hud-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  border: 1px solid rgba(255,255,255,0.055);
+  border-radius: 8px;
+  background: rgba(255,255,255,0.045);
+}
+.resource-hud-item > span {
+  overflow: hidden;
+  color: #aab8d0;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resource-hud-item > strong {
+  overflow: hidden;
+  color: #f1f4fa;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+.resource-hud-item > small {
+  overflow: hidden;
+  color: #aab8d0;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.resource-hud-item > small.positive { color: #66cc88; }
+.resource-hud-item > small.negative { color: #ff7777; }
+.resource-hud-item > small.neutral { color: #8793a8; }
+.resource-hud-dragging { transition: none !important; }
+@media (max-width: 600px) {
+  .resource-hud { width: min(390px, calc(100vw - 24px)); min-width: 260px; left: 12px; top: 150px; }
+  .resource-hud-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
