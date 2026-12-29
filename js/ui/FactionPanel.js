@@ -2,6 +2,7 @@ import { UNIT_TYPES } from "../entities/Unit.js";
 import { BALANCE } from "../core/GameState.js";
 import { fmtCompact } from "./format.js";
 import { makeResizable } from "./resizable.js";
+import { RESOURCE_DEFINITIONS } from "../data/resources.js";
 
 export default class FactionPanel {
   constructor(game) {
@@ -184,6 +185,21 @@ export default class FactionPanel {
     const isLocalManpower = BALANCE.MANPOWER_SYSTEM === 'local';
     const mobilizedPeople = Math.round(reserve.mobilized * reserve.totalPopulation);
     const incomePenaltyPct = (reserve.incomePenalty * 100).toFixed(0);
+    const resourceBalance = game.resources.getBalance(pid);
+    const resourceFlow = game.getFactionResourceFlow(pid);
+    const resourceRows = Object.entries(RESOURCE_DEFINITIONS).map(([id, definition]) => {
+      const values = resourceFlow[id];
+      const net = values.net;
+      return `
+        <div class="faction-stat">
+          <span class="label">${definition.icon} ${definition.name}</span>
+          <span class="value">${fmtCompact(resourceBalance[id])}</span>
+        </div>
+        <div class="faction-slider-hint" style="margin:-2px 0 5px;text-align:right;">
+          +${fmtCompact(values.production)} / −${fmtCompact(values.consumption)} /
+          <span class="${net >= 0 ? 'faction-positive' : 'faction-negative'}">${net >= 0 ? '+' : ''}${fmtCompact(net)} в неделю</span>
+        </div>`;
+    }).join('');
 
     // ---- Армия: состав по типам и статусы ----
     const typeCounts = {};
@@ -374,6 +390,11 @@ export default class FactionPanel {
           <span class="label">📉 Штраф к доходу</span>
           <span class="value faction-negative">−${incomePenaltyPct}%</span>
         </div>
+      </div>
+
+      <div class="faction-section">
+        <div class="faction-section-title">📦 Ресурсы — запас / производство / расход / баланс</div>
+        ${resourceRows}
       </div>
 
       <div class="faction-section">

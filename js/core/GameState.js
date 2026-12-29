@@ -4,6 +4,8 @@ import CombatSystem from "../systems/CombatSystem.js";
 import AISystem from "../systems/ai/AISystem.js";
 import DiplomacySystem from "../systems/DiplomacySystem.js";
 import FrontlineSystem from "../systems/FrontlineSystem.js";
+import ResourceManager from "../systems/ResourceManager.js";
+import ProductionSystem from "../systems/ProductionSystem.js";
 import {
   BUILDINGS,
   getBuildingEffectsSum,
@@ -104,6 +106,18 @@ export default class GameState {
     this.aiOre = 0;
     this.aiGoods = 0;
     this.aiFood = 0;
+    this.playerOil = 0;
+    this.playerCoal = 0;
+    this.playerTimber = 0;
+    this.playerNaturalGas = 0;
+    this.playerFish = 0;
+    this.aiOil = 0;
+    this.aiCoal = 0;
+    this.aiTimber = 0;
+    this.aiNaturalGas = 0;
+    this.aiFish = 0;
+    this.resources = new ResourceManager(this);
+    this.production = new ProductionSystem(this);
     this.economyTimer = 0;
     this.economyInterval = 1.0;
 
@@ -1306,7 +1320,6 @@ export default class GameState {
         break;
 
       case 'factory':
-        result.goods = 2;
         result.gold = 1;
         break;
 
@@ -1352,6 +1365,10 @@ export default class GameState {
 
   getFactionEconomy(factionId) {
     return this.factionEconomy?.[factionId] || null;
+  }
+
+  getFactionResourceFlow(factionId) {
+    return this.production.getFactionResourceFlow(factionId);
   }
 
   // ============================================================
@@ -1541,8 +1558,11 @@ export default class GameState {
       if (target.buildings.length >= this.getCitySlots(target)) {
         return { ok: false, reason: 'no_slots' };
       }
-      const gold = target.owner === this.playerId ? this.playerGold : this.aiGold;
-      if (!this.cheats.infiniteResources && gold < b.cost) return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
+      const check = this.resources.canAfford(target.owner, { gold: b.cost });
+      if (!check.ok) {
+        const gold = check.balance.gold;
+        return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
+      }
       return { ok: true, cost: b.cost };
     }
 
@@ -1556,8 +1576,11 @@ export default class GameState {
     if (b.requires && !provinceHasResource(target, b.requires)) {
       return { ok: false, reason: 'no_resource', requires: b.requires };
     }
-    const gold = target.owner === this.playerId ? this.playerGold : this.aiGold;
-    if (!this.cheats.infiniteResources && gold < b.cost) return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
+    const check = this.resources.canAfford(target.owner, { gold: b.cost });
+    if (!check.ok) {
+      const gold = check.balance.gold;
+      return { ok: false, reason: 'not_enough_gold', cost: b.cost, gold };
+    }
     return { ok: true, cost: b.cost };
   }
 
@@ -1567,14 +1590,8 @@ export default class GameState {
 
     const b = BUILDINGS[buildingId];
 
-    // Списание из единой казны владельца.
-    if (!this.cheats.infiniteResources) {
-      if (target.owner === this.playerId) {
-        this.playerGold -= b.cost;
-      } else {
-        this.aiGold -= b.cost;
-      }
-    }
+    const payment = this.resources.spend(target.owner, { gold: b.cost });
+    if (!payment.ok) return { ok: false, reason: 'not_enough_gold', cost: b.cost };
 
     target.buildings.push(buildingId);
 
@@ -1686,7 +1703,8 @@ export default class GameState {
     const goldBudget =
       city.owner === this.playerId ? this.playerGold : this.aiGold;
 
-    const goldOk = this.cheats.infiniteResources || goldBudget >= (cost.gold || 0);
+    const goldCheck = this.resources.canAfford(city.owner, { gold: cost.gold || 0 });
+    const goldOk = goldCheck.ok;
 
     let manpowerOk = true;
     let manpowerPlan = null;
@@ -1721,14 +1739,8 @@ export default class GameState {
 
     const { cost } = check;
 
-    // Единая казна: списание только с золота фракции.
-    if (!this.cheats.infiniteResources) {
-      if (city.owner === this.playerId) {
-        this.playerGold -= cost;
-      } else if (city.owner === this.aiId) {
-        this.aiGold -= cost;
-      }
-    }
+    const payment = this.resources.spend(city.owner, { gold: cost });
+    if (!payment.ok) return { ok: false, reason: 'not_enough_gold', ...check };
 
     return {
       ok: true, cost, source: 'center',
@@ -1737,42 +1749,21 @@ export default class GameState {
   }
 
   canAffordResources(factionId, costs) {
-    const ore = costs.ore || 0;
-    const goods = costs.goods || 0;
-    const food = costs.food || 0;
-
-    const haveOre = factionId === this.playerId ? this.playerOre : this.aiOre;
-    const haveGoods = factionId === this.playerId ? this.playerGoods : this.aiGoods;
-    const haveFood = factionId === this.playerId ? this.playerFood : this.aiFood;
-
-    const missing = this.cheats.infiniteResources ? { ore: 0, goods: 0, food: 0 } : {
-      ore: Math.max(0, ore - haveOre),
-      goods: Math.max(0, goods - haveGoods),
-      food: Math.max(0, food - haveFood),
+    const check = this.resources.canAfford(factionId, costs);
+    return {
+      ok: check.ok,
+      reason: check.reason,
+      missing: { ore: 0, goods: 0, food: 0, ...check.missing },
+      have: {
+        ore: check.balance.ore,
+        goods: check.balance.goods,
+        food: check.balance.food,
+      },
     };
-
-    const ok = this.cheats.infiniteResources ||
-      (missing.ore === 0 && missing.goods === 0 && missing.food === 0);
-
-    return { ok, missing, have: { ore: haveOre, goods: haveGoods, food: haveFood } };
   }
 
   spendResources(factionId, costs) {
-    if (this.cheats.infiniteResources) return;
-
-    const ore = costs.ore || 0;
-    const goods = costs.goods || 0;
-    const food = costs.food || 0;
-
-    if (factionId === this.playerId) {
-      this.playerOre = Math.max(0, this.playerOre - ore);
-      this.playerGoods = Math.max(0, this.playerGoods - goods);
-      this.playerFood = Math.max(0, this.playerFood - food);
-    } else if (factionId === this.aiId) {
-      this.aiOre = Math.max(0, this.aiOre - ore);
-      this.aiGoods = Math.max(0, this.aiGoods - goods);
-      this.aiFood = Math.max(0, this.aiFood - food);
-    }
+    return this.resources.spend(factionId, costs);
   }
 
   // ============================================================
@@ -1847,16 +1838,29 @@ export default class GameState {
       }
     }
 
-    // 3. Проверка и списание золота.
-    const pay = this.payForAction(city, 'recruit', type);
-    if (!pay.ok) {
-      return { ok: false, reason: 'not_enough_funds', ...pay };
+    // 3–4. Атомарная проверка и списание золота и материальных ресурсов.
+    const goldCost = this.getRecruitCostForType(city, type);
+    const payment = this.resources.spend(city.owner, {
+      gold: goldCost,
+      ore: oreCost,
+      goods: goodsCost,
+      food: foodCost,
+    });
+    if (!payment.ok) {
+      const reason = payment.missing.gold > 0 ? 'not_enough_funds' : 'not_enough_resources';
+      return {
+        ok: false,
+        reason,
+        missing: payment.missing,
+        cost: goldCost,
+        budget: payment.balance.gold,
+        source: 'center',
+        goldOk: !(payment.missing.gold > 0),
+        manpowerOk: true,
+      };
     }
 
-    // 4. Списание ресурсов.
-    this.spendResources(city.owner, {
-      ore: oreCost, goods: goodsCost, food: foodCost,
-    });
+    const pay = { ok: true, cost: goldCost, source: 'center' };
 
     // 5. Списание людей.
     if (!this.cheats.infiniteResources) {
@@ -1999,19 +2003,9 @@ export default class GameState {
       const res = this.getCityResourceProduction(city);
 
       if (city.owner === this.playerId) {
-        this.playerOre += res.ore * TICK;
-        this.playerGoods += res.goods * TICK;
-        this.playerFood += res.food * TICK;
-        if (res.gold > 0) {
-          this.playerGold += res.gold * TICK;
-        }
+        if (res.gold > 0) this.playerGold += res.gold * TICK;
       } else if (city.owner === this.aiId) {
-        this.aiOre += res.ore * TICK;
-        this.aiGoods += res.goods * TICK;
-        this.aiFood += res.food * TICK;
-        if (res.gold > 0) {
-          this.aiGold += res.gold * TICK;
-        }
+        if (res.gold > 0) this.aiGold += res.gold * TICK;
       }
     }
 
@@ -2029,32 +2023,9 @@ export default class GameState {
       }
     }
 
-    // ===== 2. ПОСТРОЙКИ (фаза 1) =====
-    // Фермы/шахты провинций и заводы городов. Значения эффектов — уже
-    // недельные, НЕ умножаем на TICK.
-    for (const prov of this.map.provinces || []) {
-      if (prov.owner !== this.playerId && prov.owner !== this.aiId) continue;
-
-      const food = getBuildingEffectsSum(prov, 'foodPerWeek');
-      const ore = getBuildingEffectsSum(prov, 'orePerWeek');
-      if (!food && !ore) continue;
-
-      if (prov.owner === this.playerId) {
-        this.playerFood += food;
-        this.playerOre += ore;
-      } else {
-        this.aiFood += food;
-        this.aiOre += ore;
-      }
-    }
-
-    for (const city of this.cities) {
-      if (city.owner !== this.playerId && city.owner !== this.aiId) continue;
-      const goods = getBuildingEffectsSum(city, 'goodsPerWeek');
-      if (!goods) continue;
-      if (city.owner === this.playerId) this.playerGoods += goods;
-      else this.aiGoods += goods;
-    }
+    // ===== 2. ДОБЫЧА И ПЕРЕРАБОТКА =====
+    this.production.getFactionResourceFlow(this.playerId, true);
+    this.production.getFactionResourceFlow(this.aiId, true);
 
     const playerUnits = this.units.filter(
       (u) => u.owner === this.playerId && u.isAlive()

@@ -2,6 +2,7 @@ import Unit from "../entities/Unit.js";
 import { UNIT_TYPES } from "../entities/Unit.js";
 import { fmtCompact } from "./format.js";
 import { BUILDINGS, CITY_LEVEL_NAMES } from "../data/buildings.js";
+import { RESOURCE_DEFINITIONS } from "../data/resources.js";
 import { makeResizable } from "./resizable.js";
 
 export default class CityPanel {
@@ -522,10 +523,12 @@ export default class CityPanel {
       : prov.owner === game.playerId;
 
     const resources = Array.isArray(prov.resources) ? prov.resources : [];
-    const resourceLabel = resources.includes('ore') && resources.includes('fertile')
-      ? '⛏️ Руда · 🌾 Плодородная'
-      : resources.includes('ore') ? '⛏️ Руда'
-      : resources.includes('fertile') ? '🌾 Плодородная'
+    const resourceLabel = resources.length
+      ? resources.map(id => {
+          if (id === 'fertile') return '🌾 Плодородная';
+          const definition = RESOURCE_DEFINITIONS[id];
+          return definition ? `${definition.icon} ${definition.name}` : id;
+        }).join(' · ')
       : '—';
 
     const builtIds = prov.buildings || [];
@@ -543,7 +546,7 @@ export default class CityPanel {
         const reasons = {
           already_built: 'Уже построено',
           no_owner: isPlayerProv ? '' : 'Провинция не ваша',
-          no_resource: `В провинции нет ресурса (${b.requires === 'ore' ? 'руда' : 'плодородие'})`,
+          no_resource: `В провинции нет ресурса (${b.requires === 'fertile' ? 'плодородие' : (RESOURCE_DEFINITIONS[b.requires]?.name || b.requires)})`,
           not_enough_gold: `Не хватает золота (нужно ${fmtCompact(b.cost)}💰)`,
         };
         const disabled = !isPlayerProv || !check.ok;
@@ -597,9 +600,10 @@ export default class CityPanel {
   // ИЗМЕНЕНО: краткое описание эффектов постройки для кнопок.
   describeEffects(effects) {
     const parts = [];
-    if (effects.foodPerWeek) parts.push(`+${effects.foodPerWeek} 🌾/нед`);
-    if (effects.orePerWeek) parts.push(`+${effects.orePerWeek} 🪨/нед`);
-    if (effects.goodsPerWeek) parts.push(`+${effects.goodsPerWeek} 📦/нед`);
+    for (const [resource, definition] of Object.entries(RESOURCE_DEFINITIONS)) {
+      const value = effects[`${resource}PerWeek`];
+      if (value) parts.push(`+${value} ${definition.icon}/нед`);
+    }
     if (effects.incomeMult) parts.push(`+${Math.round(effects.incomeMult * 100)}% к доходу`);
     if (effects.reserveGrowthMult) parts.push(`+${Math.round(effects.reserveGrowthMult * 100)}% прироста резерва`);
     if (effects.recruitDiscount) parts.push(`−${Math.round(effects.recruitDiscount * 100)}% цены призыва`);

@@ -8,7 +8,7 @@ export default {
   //
   // RECRUIT_THRESHOLD / UPGRADE_THRESHOLD — это НЕ цена, а порог
   // «когда ИИ вообще пытается действовать». Точную проверку
-  // достаточности средств делает payForAction() внутри
+  // достаточности средств делают ResourceManager и проверки внутри
   // tryRecruitUnit() / tryUpgradeCity().
   RECRUIT_THRESHOLD: 25,
   UPGRADE_THRESHOLD: 60,

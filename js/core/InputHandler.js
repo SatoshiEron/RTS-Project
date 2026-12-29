@@ -510,16 +510,6 @@ export default class InputHandler {
 
     const prov = this.game.getProvinceAt(wx, wy);
     if (prov) {
-      const name = prov.properties?.name || '';
-      if (name.startsWith('Territory_')) {
-        this.game.selectedPoint = null;
-        this.game.selectedProvince = null;
-        this.game.selectedCity = null;
-        this.game.selectedUnit = null;
-        this.game.selectedUnits = [];
-        this.hideObjectPanels();
-        return;
-      }
       this.game.selectedProvince = prov;
       this.game.selectedPoint = null;
       this.game.selectedCity = null;

@@ -13,6 +13,26 @@ export const BUILDINGS = {
     name: 'Шахта', icon: '⛏️', scope: 'province', requires: 'ore',
     cost: 700, weeks: 4, effects: { orePerWeek: 30 },
   },
+  oil_well: {
+    name: 'Нефтяное месторождение', icon: '🛢️', scope: 'province', requires: 'oil',
+    cost: 800, weeks: 5, effects: { oilPerWeek: 24 },
+  },
+  coal_mine: {
+    name: 'Угольное месторождение', icon: '⚫', scope: 'province', requires: 'coal',
+    cost: 700, weeks: 4, effects: { coalPerWeek: 30 },
+  },
+  lumber_camp: {
+    name: 'Лесозаготовка', icon: '🪵', scope: 'province', requires: 'timber',
+    cost: 400, weeks: 3, effects: { timberPerWeek: 35 },
+  },
+  gas_well: {
+    name: 'Газовое месторождение', icon: '🔥', scope: 'province', requires: 'natural_gas',
+    cost: 800, weeks: 5, effects: { natural_gasPerWeek: 24 },
+  },
+  fishery: {
+    name: 'Рыболовство', icon: '🐟', scope: 'province', requires: 'fish',
+    cost: 400, weeks: 3, effects: { fishPerWeek: 30 },
+  },
   market: {
     name: 'Рынок', icon: '🏪', scope: 'city',
     cost: 500, weeks: 3, effects: { incomeMult: 0.25 },
