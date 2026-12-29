@@ -1059,7 +1059,8 @@ canvas:active {
   width: 390px;
   min-width: 300px;
   min-height: 130px;
-  max-height: 58vh;
+  max-height: min(58vh, calc(100vh - 24px)) !important;
+  max-width: calc(100vw - 24px) !important;
   box-sizing: border-box;
   overflow: auto;
   padding: 10px;
