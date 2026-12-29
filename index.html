@@ -1242,7 +1242,6 @@
     const infoPanel = document.getElementById("infoPanel");
 
     const goldAmount = document.getElementById("goldAmount");
-    const goldChange = document.getElementById("goldChange");
 
     const oreAmount = document.getElementById("oreAmount");
     const goodsAmount = document.getElementById("goodsAmount");
@@ -1301,6 +1300,7 @@
     let victoryPanel = null;
     let factionPanel = null;
     let resourceBar = null;
+    let resourceHudRefreshElapsed = 0;
     let debugPanel = null;
     let selectionManager = null;
 
@@ -1820,7 +1820,11 @@
       }
       renderer.render();
       updateInfoPanel();
-      if (resourceBar) resourceBar.refresh();
+      resourceHudRefreshElapsed += dt;
+      if (resourceBar && resourceHudRefreshElapsed >= 0.5) {
+        resourceHudRefreshElapsed = 0;
+        resourceBar.refresh();
+      }
       updateDiplomacyPanel();
 
       animationFrameId = requestAnimationFrame(loop);
