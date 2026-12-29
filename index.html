@@ -1479,18 +1479,6 @@
       if (goodsAmount) goodsAmount.textContent = fmtCompact(game.playerGoods || 0);
       if (foodAmount) foodAmount.textContent = fmtCompact(game.playerFood || 0);
 
-      if (goldChange) {
-        const net = game.getNetIncome(game.playerId);
-        const sign = net.net >= 0 ? '+' : '';
-        goldChange.textContent = `${sign}${net.net}`;
-        goldChange.style.color = net.net >= 0 ? '#66cc88' : '#ff6666';
-        // ИЗМЕНЕНО: разбивка чистого дохода по наведению (недельный цикл).
-        goldChange.title =
-          `Доход городов и провинций: +${net.income}\n` +
-          `Содержание юнитов: −${net.upkeep}\n` +
-          `Итого: ${net.net} за неделю`;
-      }
-
       if (aiGoldAmount) {
         aiGoldAmount.textContent = fmtCompact(game.aiGold);
       }
