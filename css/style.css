@@ -1098,6 +1098,9 @@ canvas:active {
   cursor: pointer;
 }
 .resource-hud-header button:hover { background: rgba(90,130,190,0.25); }
+.resource-hud-actions { display: flex; align-items: center; gap: 5px; }
+.resource-hud.is-collapsed { min-height: 0 !important; height: auto !important; }
+.resource-hud.is-collapsed .resource-hud-grid { display: none; }
 .resource-hud-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
