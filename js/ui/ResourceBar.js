@@ -146,14 +146,14 @@ export default class ResourceBar {
     const game = this.game;
     const pid = game.playerId;
     const weekly = Object.fromEntries(RESOURCE_META.map((resource) => [resource.key, 0]));
-    const treasury = game.getNetIncome ? game.getNetIncome(pid) : { net: 0 };
-    weekly.gold = Number(treasury.net) || 0;
+    const tickDays = BALANCE.ECONOMY_TICK_DAYS;
 
     for (const city of game.cities || []) {
       if (city.owner !== pid) continue;
       const production = game.getCityResourceProduction ? game.getCityResourceProduction(city) : {};
+      weekly.gold += (game.getCityIncome ? game.getCityIncome(city) : 0) * tickDays;
       for (const key of ["gold", "ore", "goods", "food"]) {
-        weekly[key] += (Number(production[key]) || 0) * BALANCE.ECONOMY_TICK_DAYS;
+        weekly[key] += (Number(production[key]) || 0) * tickDays;
       }
       weekly.goods += getBuildingEffectsSum(city, "goodsPerWeek") || 0;
     }
@@ -162,6 +162,16 @@ export default class ResourceBar {
       if (province.owner !== pid) continue;
       weekly.ore += getBuildingEffectsSum(province, "orePerWeek") || 0;
       weekly.food += getBuildingEffectsSum(province, "foodPerWeek") || 0;
+      if (province.type !== "water" && province.vertices?.length >= 3) {
+        weekly.gold += 5 * tickDays;
+      }
+    }
+
+    if (!game.cheats?.infiniteResources) {
+      const upkeep = (game.units || []).filter(
+        (unit) => unit.owner === pid && unit.isAlive()
+      ).length * tickDays;
+      weekly.gold -= upkeep;
     }
 
     return weekly;
