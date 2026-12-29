@@ -32,7 +32,9 @@ export default class ResourceBar {
     this.periodIndex = 0;
     this._loadSettings();
     this._bindPeriodButton();
+    this._bindCollapseButton();
     this._bindDragging();
+    this._applyCollapsedState();
     this._applyPosition();
     makeResizable(this.element, {
       minW: 300,
@@ -55,8 +57,10 @@ export default class ResourceBar {
       const index = PERIODS.findIndex((period) => period.id === saved.period);
       if (index >= 0) this.periodIndex = index;
       this.savedPosition = saved.position || null;
+      this.isCollapsed = Boolean(saved.collapsed);
     } catch (_) {
       this.savedPosition = null;
+      this.isCollapsed = false;
     }
   }
 
@@ -65,6 +69,7 @@ export default class ResourceBar {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         period: PERIODS[this.periodIndex].id,
         position: this.savedPosition,
+        collapsed: this.isCollapsed,
       }));
     } catch (_) {}
   }
@@ -96,6 +101,25 @@ export default class ResourceBar {
       this._saveSettings();
       this.refresh();
     });
+  }
+
+  _bindCollapseButton() {
+    this.collapseButton = this.element.querySelector("#resourceCollapseButton");
+    this.grid = this.element.querySelector(".resource-hud-grid");
+    this.collapseButton?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.isCollapsed = !this.isCollapsed;
+      this._applyCollapsedState();
+      this._saveSettings();
+    });
+  }
+
+  _applyCollapsedState() {
+    this.element.classList.toggle("is-collapsed", Boolean(this.isCollapsed));
+    if (this.collapseButton) {
+      this.collapseButton.textContent = this.isCollapsed ? "+" : "−";
+      this.collapseButton.title = this.isCollapsed ? "Развернуть панель" : "Свернуть панель";
+    }
   }
 
   _bindDragging() {
