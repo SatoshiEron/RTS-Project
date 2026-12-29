@@ -1,6 +1,7 @@
 import { BALANCE } from "../core/GameState.js";
 import { getBuildingEffectsSum } from "../data/buildings.js";
 import { fmtCompact } from "./format.js";
+import { makeResizable } from "./resizable.js";
 
 const RESOURCE_META = [
   { key: "gold", label: "Золото", stock: "playerGold", amountId: "goldAmount", changeId: "goldChange" },
