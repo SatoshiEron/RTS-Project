@@ -192,7 +192,7 @@ export default class CityPanel {
       .join('');
 
     // ИЗМЕНЕНО (Шаг 2): кнопки найма с ценой в людях.
-    const recruitButtons = Object.keys(UNIT_TYPES).map(t => {
+    const recruitButtons = Object.keys(UNIT_TYPES).filter(t => availableTypes.includes(t)).map(t => {
       const stats = UNIT_TYPES[t];
       const allowed = availableTypes.includes(t);
       const check = this.game.canAffordAction
@@ -332,13 +332,15 @@ export default class CityPanel {
         ${this.renderProduction(city)}
       </div>
 
-      <div class="city-panel-section-title">
-        ⚔️ Найм (${budgetLabel(source)})
-      </div>
+      ${recruitButtons ? `
+        <div class="city-panel-section-title">
+          ⚔️ Найм (${budgetLabel(source)})
+        </div>
 
-      <div class="unit-type-grid">
-        ${recruitButtons}
-      </div>
+        <div class="unit-type-grid">
+          ${recruitButtons}
+        </div>
+      ` : ''}
 
       <div class="city-panel-section-title">
         ⬆️ Улучшение
