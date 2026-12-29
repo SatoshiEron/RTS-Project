@@ -25,7 +25,7 @@ export default class FactionPanel {
     this.openBtn.textContent = "🏛️ Фракция";
     this.openBtn.title = "Управление фракцией";
 
-    const goldDisplay = document.getElementById("goldDisplay");
+    const goldDisplay = document.getElementById("resourcesDisplay");
     if (goldDisplay && goldDisplay.parentNode) {
       goldDisplay.parentNode.insertBefore(this.openBtn, goldDisplay);
     } else {
