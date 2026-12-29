@@ -1098,7 +1098,10 @@
   <div id="resourcesDisplay" class="resource-hud" aria-label="Ресурсы государства">
     <div id="resourceHudDragHandle" class="resource-hud-header" title="Перетащите, чтобы переместить панель">
       <strong>📊 Ресурсы государства</strong>
-      <button id="resourcePeriodButton" type="button" title="Переключить период баланса">День</button>
+      <div class="resource-hud-actions">
+        <button id="resourcePeriodButton" type="button" title="Переключить период баланса">День</button>
+        <button id="resourceCollapseButton" type="button" title="Свернуть панель">−</button>
+      </div>
     </div>
     <div class="resource-hud-grid">
       <div class="resource-hud-item"><span>🪙 Золото</span><strong id="goldAmount">0</strong><small id="goldChange">0 / день</small></div>
