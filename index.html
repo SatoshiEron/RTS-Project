@@ -1095,17 +1095,22 @@
 
   <div id="infoPanel">📡 Ожидание загрузки карты...</div>
 
-  <div id="goldDisplay">
-    <span>👤</span>
-    <span>🪙</span>
-    <span id="goldAmount">0</span>
-    <span id="goldChange">+0</span>
-  </div>
-
-  <div id="resourcesDisplay" style="position:absolute;top:16px;right:230px;z-index:10;background:rgba(10,13,20,0.85);backdrop-filter:blur(8px);padding:8px 14px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);display:flex;gap:12px;font-size:13px;font-weight:600;">
-    <span title="Руда" style="color:#88aaff;">🪨 <span id="oreAmount">0</span></span>
-    <span title="Продукция" style="color:#ffaa88;">📦 <span id="goodsAmount">0</span></span>
-    <span title="Хлеб" style="color:#ffdd66;">🌾 <span id="foodAmount">0</span></span>
+  <div id="resourcesDisplay" class="resource-hud" aria-label="Ресурсы государства">
+    <div id="resourceHudDragHandle" class="resource-hud-header" title="Перетащите, чтобы переместить панель">
+      <strong>📊 Ресурсы государства</strong>
+      <button id="resourcePeriodButton" type="button" title="Переключить период баланса">День</button>
+    </div>
+    <div class="resource-hud-grid">
+      <div class="resource-hud-item"><span>🪙 Золото</span><strong id="goldAmount">0</strong><small id="goldChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>🪨 Руда</span><strong id="oreAmount">0</strong><small id="oreChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>📦 Товары</span><strong id="goodsAmount">0</strong><small id="goodsChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>🌾 Продовольствие</span><strong id="foodAmount">0</strong><small id="foodChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>🛢️ Нефть</span><strong id="oilAmount">0</strong><small id="oilChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>⚫ Уголь</span><strong id="coalAmount">0</strong><small id="coalChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>🪵 Древесина</span><strong id="timberAmount">0</strong><small id="timberChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>🔥 Природный газ</span><strong id="naturalGasAmount">0</strong><small id="naturalGasChange">0 / день</small></div>
+      <div class="resource-hud-item"><span>🐟 Рыба</span><strong id="fishAmount">0</strong><small id="fishChange">0 / день</small></div>
+    </div>
   </div>
 
   <div id="aiGoldDisplay">
@@ -1223,6 +1228,7 @@
     import UnitPanel from "./js/ui/UnitPanel.js";
     import VictoryPanel from "./js/ui/VictoryPanel.js";
     import FactionPanel from "./js/ui/FactionPanel.js";
+    import ResourceBar from "./js/ui/ResourceBar.js";
     import DebugPanel from "./js/ui/DebugPanel.js";
     import { makeResizable } from "./js/ui/resizable.js";
     import { fmtCompact } from "./js/ui/format.js";
@@ -1294,6 +1300,7 @@
     let unitPanel = null;
     let victoryPanel = null;
     let factionPanel = null;
+    let resourceBar = null;
     let debugPanel = null;
     let selectionManager = null;
 
@@ -1352,6 +1359,8 @@
       victoryPanel = new VictoryPanel(game);
       game.victoryPanel = victoryPanel;
       factionPanel = new FactionPanel(game);
+      if (resourceBar) resourceBar.setGame(game);
+      else resourceBar = new ResourceBar(game);
       // ИЗМЕНЕНО: инженерное меню (W+F) — тумблеры слоёв и параметры.
       debugPanel = new DebugPanel(game, renderer);
 
@@ -1823,6 +1832,7 @@
       }
       renderer.render();
       updateInfoPanel();
+      if (resourceBar) resourceBar.refresh();
       updateDiplomacyPanel();
 
       animationFrameId = requestAnimationFrame(loop);
@@ -1841,16 +1851,6 @@
       minW: 300,
       minH: 120,
       vProp: 'maxHeight',
-    });
-    makeResizable(document.getElementById('goldDisplay'), {
-      mode: 'scale',
-      edges: ['se'],
-      storageKey: 'ui-size:gold',
-    });
-    makeResizable(document.getElementById('resourcesDisplay'), {
-      mode: 'scale',
-      edges: ['se'],
-      storageKey: 'ui-size:resources',
     });
 
     const TERMINAL_MAX_LINES = 200;
